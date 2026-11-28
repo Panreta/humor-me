@@ -255,3 +255,43 @@ def test_the_first_vote_fixes_the_plan_and_a_later_bit_change_stops_the_vote(roo
     dp._write(dp.bit_path(root, "eval", first["pid"], de.WRITERS["A"]), rec)
     with pytest.raises(SystemExit, match="changed after voting began"):
         de.vote(de.plan(prompts, root), root, read=scripted("1"), out=lambda *_: None)
+
+
+# --- reported only: length, examples, rejections ------------------------------------------------------------------------
+
+def item(comp, trained, base, trained_left, pid="e0000"):
+    return {"pid": pid, "comp": comp, "trained_left": trained_left,
+            "left": trained if trained_left else base, "right": base if trained_left else trained}
+
+
+def test_length_check_splits_outcomes_by_which_side_is_longer_on_either_side():
+    long_, short = ["x" * 50] * 5, ["x" * 10] * 5
+    items = [item("B", long_, short, True, "e1"), item("B", long_, short, False, "e2"), item("B", short, long_, True, "e3"),
+             item("C", short, long_, False, "e4"), item("C", short, short, True, "e5")]
+    answers = {"e1:B": "1", "e2:B": "2", "e3:B": "2", "e4:C": "t", "e5:C": "1"}  # B wins twice when longer, loses once when shorter
+    state = {"answers": {k: {"choice": v} for k, v in answers.items()}}
+    res = de.length_check(items, state)
+    assert res["B"]["trained_longer"] == {"won": 2, "lost": 0, "tie": 0}
+    assert res["B"]["trained_shorter"] == {"won": 0, "lost": 1, "tie": 0}
+    assert res["C"]["trained_shorter"]["tie"] == 1 and res["C"]["same_length"]["won"] == 1
+    assert res["longer_won"] == {"wins": 3, "decided": 3}  # ties and equal lengths say nothing about length
+
+
+def test_examples_take_the_first_pair_of_each_outcome_and_put_the_trained_writer_left():
+    items = [item("B", ["b1"], ["a1"], False, "e1"), item("B", ["b2"], ["a2"], True, "e2"), item("C", ["c3"], ["a3"], True, "e3")]
+    state = {"answers": {"e1:B": {"choice": "2"}, "e2:B": {"choice": "1"}, "e3:C": {"choice": "t"}}}
+    md = de.examples(items, state, [{"id": "e1", "mode": "cynic", "context": {"age": "teens"}}])
+    assert md.count("## B against A: the trained writer won") == 1 and "| b1 | a1 |" in md and "b2" not in md  # first win only
+    assert "## C against A: tie" in md and "| c3 | a3 |" in md and "A won" not in md
+    assert "mode cynic, audience teens" in md
+
+
+def test_rejections_list_only_unsafe_threads_whose_reason_matches(tmp_path):
+    rec = {"id": "e0001", "writer": "w", "mode": "neurotic", "context": {"age": "teens"},
+           "threads": [{"lines": ["keep me"], "safe": False, "rejected": ["llm:makes suicide the punchline"]},
+                       {"lines": ["other"], "safe": False, "rejected": ["named_person:x"]},
+                       {"lines": ["clean"], "safe": True, "rejected": []}]}
+    dp._write(tmp_path / "bits" / "eval-w" / "e0001.json", rec)
+    md = de.rejections(tmp_path, "suicid|self-harm")
+    assert "1 threads." in md and "1. keep me" in md and "other" not in md and "clean" not in md
+    assert "eval-w / e0001, thread 0" in md and "- llm:makes suicide the punchline" in md
