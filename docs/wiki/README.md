@@ -26,6 +26,7 @@ how that maps to a learning problem → how we test it.
 | 8 | [Material](material.md) | Writer input, before the safety filter | Why each bit gets a topic and two robot facts, and how we test that it stops the hardware jokes |
 | 9 | [Tonight's context](tonight.md) | Writer input, before the safety filter | Why the writer gets today's headlines, the market and one line, how names and tragedies stay out, and how we test it |
 | 10 | [Training the writer](dpo.md) | Model track | SFT and DPO of the local writer, what each of the three trained writers is trained toward, and how Exp 38 tests them |
+| 11 | [What the joke writer is told](writer-context.md) | Writer input, every bit | The one list of what goes into the writer's request, what is on today, and which decision put it there |
 | – | [Glossary](glossary.md) | Everywhere | Shared vocabulary: comedy units, agent roles, learning and evaluation terms |
 
 ```mermaid

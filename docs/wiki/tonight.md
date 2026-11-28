@@ -2,6 +2,7 @@
 
 **Where it fits:** the writer's input, before the safety filter. The writer is told a little about today, so a bit can be about something that is happening.
 **Used in:** `backend/app/tonight.py` and the `TONIGHT` setting, the pre-show panel on the operator screen, Exp 35 in the [live decision notebook](../../notebooks/decisions-live.ipynb), decision D-119.
+**Everything the writer is told, and what is on today:** [What the joke writer is told](writer-context.md).
 
 ## Why
 
