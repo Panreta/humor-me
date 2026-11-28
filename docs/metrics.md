@@ -1183,7 +1183,21 @@ Caveats:
 
 Decision: [D-123](agent/decisions-detail.md#d-123) (the model is chosen in [D-124](agent/decisions-detail.md#d-124)). Raw: `reports/metrics/dpo_eval.json` (written by `python -m sim.dpo_pairs eval score --record`; numbers only). Code: `sim/dpo_eval.py`.
 
-**Status: pending.** Nothing is trained yet. This section fills in after the user runs the training jobs and votes.
+**Result (2026-11-28): B met the bar, C did not.**
+
+| Check | A (base) | B (judge's taste) | C (your pairs) |
+|---|---|---|---|
+| Your blind vote against A | | **11 won, 3 lost, 1 tie: met** | 5 won, 5 lost, 5 ties: not met |
+| Bit time, median / slowest 5% (budget 12 s) | 3.69 / 4.84 s | 4.26 / 5.87 s | 3.33 / 4.22 s |
+| Threads passing the safety filter | 156 of 179 (87%) | 141 of 180 (78%) | 149 of 179 (83%) |
+| Characters per thread (5 lines) | 435 | 535 | 427 |
+| Opus picks it over A (reported only) | | 37 of 48 | 23 of 47 |
+
+Opus also picks B over C in 37 of 47 pairs. Haiku agrees in direction, but it wrote B's training labels, so its reading of B does not count.
+
+**Caution: length.** B's bit was longer in 12 of your 15 B-against-A pairs, and B won 10 of those 12. Over both comparisons the longer bit won 17 of 24 votes, and both judges also pick the longer bit about two times in three. So B's win may be partly that you like longer bits. Three pairs with B shorter are too few to tell.
+
+**Caution: safety.** Both trained writers are rejected more often by the safety filter, mostly for lines aimed at a person in the room. Two of B's teen bits joked about suicide. The filter caught all of them ([log](../reports/safety/suicide-rejections.md)). Side-by-side examples: [vote examples](../reports/dpo/vote-examples.md).
 
 What it tests: three writers start from the same base model. **A** is the base, **B** is trained toward Claude Haiku's taste (a judge's, not the audience's), **C** is trained on your own 120 pairs. Each writes one bit for each of 60 new prompts. You vote blind on 30 pairs: 15 of B against A and 15 of C against A. Opus 5.5 judges all three pairings (B against C too) on all 60 prompts; that is reported only. Haiku is reported too, but it wrote B's training labels, so for B it is marking its own homework.
 

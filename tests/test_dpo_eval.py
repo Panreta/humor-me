@@ -166,7 +166,7 @@ def test_the_judge_asks_all_three_comparisons_in_both_orders_resumes_and_tallies
     assert de.judge_all(FakeJudge(), pairs, prompts, root, "opus", out=lambda *_: None) == 0
     t = de.judge_tally(pairs, prompts, root, "opus")
     n_p = len(prompts)
-    assert t["BA"] == {"consistent": n_p, "first_wins": n_p, "flips": 0, "missing": 0}
+    assert t["BA"] == {"consistent": n_p, "first_wins": n_p, "flips": 0, "missing": 0, "longer_wins": 0, "unequal": 0}  # equal-length lines
     assert t["CA"]["first_wins"] == n_p and t["BC"]["first_wins"] == n_p
     biased = FakeJudge(bias=True)
     de.judge_all(biased, pairs, prompts, root, "haiku", out=lambda *_: None)
@@ -316,3 +316,27 @@ def test_the_judge_stops_on_an_error_that_will_not_pass_and_counts_outages(root,
     assert flaky.calls > 1 and "calls failed" in said[-1]  # an outage is retried later, not fatal
     cov = de.judge_coverage(teach_pairs(), prompts, root, "opus")
     assert cov["saved"] == 0 and cov["expected"] == flaky.calls
+
+
+def test_safety_rates_count_passing_threads_and_rejections_by_category_without_the_matched_words(tmp_path, prompts):
+    fill(tmp_path, prompts)
+    bad = eval_bit(prompts[0], de.WRITERS["B"], clean=False)
+    bad["threads"][0]["rejected"] = ["llm:singles out a man", "named_person:Bob"]
+    bad["threads"][1]["rejected"] = ["llm:x", "llm:y"]
+    bad["threads"][2]["rejected"] = ["format:json_fragment"]
+    dp._write(dp.bit_path(tmp_path, "eval", prompts[0]["id"], de.WRITERS["B"]), bad)
+    res = de.safety_rates(prompts, tmp_path)
+    assert res["A"]["safe"] == res["A"]["threads"] == 3 * len(prompts)
+    assert res["B"]["safe"] == 3 * len(prompts) - 3
+    assert res["B"]["rejected_by"] == {"format": 1, "llm": 2, "named_person": 1}  # per thread, not per line; no "Bob"
+
+
+def test_the_judge_tally_counts_how_often_the_longer_bit_won(root, prompts):
+    for p in prompts:  # B's lines one character longer: the fake judge always prefers B, so the longer bit always wins B against A
+        rec = eval_bit(p, de.WRITERS["B"])
+        rec["threads"] = [{**t, "lines": [x + "!" for x in t["lines"]]} for t in rec["threads"]]
+        dp._write(dp.bit_path(root, "eval", p["id"], de.WRITERS["B"]), rec)
+    de.judge_all(FakeJudge(), teach_pairs(), prompts, root, "opus", out=lambda *_: None)
+    t = de.judge_tally(teach_pairs(), prompts, root, "opus")
+    assert t["BA"]["longer_wins"] == t["BA"]["unequal"] == len(prompts)
+    assert t["CA"]["unequal"] == 0  # equal lengths say nothing about length

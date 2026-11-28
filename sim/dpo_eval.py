@@ -340,6 +340,22 @@ def make_client(which: str):
     return dt.make_label_client() if which == "haiku" else dp.make_judge_client(which)
 
 
+def safety_rates(prompts: list[dict], root: pathlib.Path) -> dict:
+    """Each writer's threads that passed the safety filter, and the rejected threads by the filter's category (the reason's
+    text before the colon; the words after it are left out). Reported only: a trained writer that targets people more shows
+    up here before it reaches a show."""
+    out = {}
+    for k, w in WRITERS.items():
+        threads = [t for p in prompts if (r := bit_of(root, w, p["id"])) is not None for t in r["threads"]]
+        cats: dict[str, int] = {}
+        for t in threads:
+            if not t.get("safe"):
+                for c in sorted({x.split(":", 1)[0] for x in t.get("rejected", [])}):
+                    cats[c] = cats.get(c, 0) + 1
+        out[k] = {"threads": len(threads), "safe": sum(bool(t.get("safe")) for t in threads), "rejected_by": dict(sorted(cats.items()))}
+    return out
+
+
 def judge_coverage(pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str) -> dict:
     """Saved judge answers against the calls a full run makes, so a run cut short (an outage, no credit) cannot read as done."""
     directory = judge_dir(root, dp.teach_prompt(pairs), which)
@@ -392,11 +408,12 @@ def judge_all(client, pairs: list[dict], prompts: list[dict], root: pathlib.Path
 
 def judge_tally(pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str) -> dict:
     """Per comparison: prompts where the judge named the same writer in both orders, how many named the first writer, the share
-    whose orders disagreed, and the prompts still missing an answer."""
+    whose orders disagreed, the prompts still missing an answer, and how often the longer bit won a consistent pair (B writes
+    longer, and was trained on a judge's labels, so a judge that likes length explains part of B)."""
     directory = judge_dir(root, dp.teach_prompt(pairs), which)
     out = {}
     for comp in JUDGED:
-        first = consistent = flips = missing = 0
+        first = consistent = flips = missing = longer = unequal = 0
         for p in prompts:
             lines = side_lines(root, p["id"])
             if lines[comp[0]] is None or lines[comp[1]] is None:
@@ -409,7 +426,12 @@ def judge_tally(pairs: list[dict], prompts: list[dict], root: pathlib.Path, whic
             else:
                 consistent += 1
                 first += picks[0] == 0
-        out["".join(comp)] = {"consistent": consistent, "first_wins": first, "flips": flips, "missing": missing}
+                a, b = chars(lines[comp[0]]), chars(lines[comp[1]])
+                if a != b:
+                    unequal += 1
+                    longer += (picks[0] == 0) == (a > b)
+        out["".join(comp)] = {"consistent": consistent, "first_wins": first, "flips": flips, "missing": missing,
+                              "longer_wins": longer, "unequal": unequal}
     return out
 
 
@@ -480,6 +502,7 @@ def score(root: pathlib.Path | None = None) -> dict:
            "plan_changed_after_voting": plan_changed(items, state),
            "proposed_wins": PROPOSED_WINS, "votes": tally(items, state, bar) if items else None, "latency": latency(prompts, root),
            "length": length_check(items, state) if items else None,
+           "safety": safety_rates(prompts, root),
            "judges": {w: judge_tally(pairs, prompts, root, w) for w in ("opus", "haiku")},
            "judge_coverage": {w: judge_coverage(pairs, prompts, root, w) for w in ("opus", "haiku")},
            "judge_note": "reported only; haiku labelled B's training pairs, so its read of B is circular"}
@@ -507,6 +530,10 @@ def table(res: dict) -> str:
             rows.append(f"| {w} bit time, median / slowest 5% | {row['p50_s']} s / {row['p95_s']} s ({row['bits']} bits, "
                         f"{row['threads_lost_to_time']} threads lost to time) | "
                         f"{'within' if row['within_budget'] else 'over'} the {res['latency']['budget_s']:.0f} s budget |")
+    for w, v in (res.get("safety") or {}).items():
+        if v["threads"]:
+            rows.append(f"| {w} threads passing the safety filter | {v['safe']} of {v['threads']} ({v['safe'] / v['threads']:.0%}); "
+                        f"LLM check rejected {v['rejected_by'].get('llm', 0)} | reported only |")
     for which, cov in (res.get("judge_coverage") or {}).items():
         rows.append(f"| {which} judge, calls saved | {cov['saved']} of {cov['expected']} | "
                     f"{'complete' if cov['saved'] == cov['expected'] else 'INCOMPLETE: run eval judge again'} |")
@@ -514,7 +541,7 @@ def table(res: dict) -> str:
         for comp, v in comps.items():
             if v["consistent"] or v["flips"]:
                 rows.append(f"| {which} judge, {comp}: first writer wins | {v['first_wins']} of {v['consistent']} consistent "
-                            f"({v['flips']} disagreed) | reported only{', circular for B' if which == 'haiku' and 'B' in comp else ''} |")
+                            f"({v['flips']} disagreed); longer bit won {v.get('longer_wins', 0)} of {v.get('unequal', 0)} | reported only{', circular for B' if which == 'haiku' and 'B' in comp else ''} |")
     for comp, v in {k: x for k, x in (res.get("length") or {}).items() if k in VOTED}.items():
         lo, sh = v["trained_longer"], v["trained_shorter"]
         rows.append(f"| {comp} against A, by length | {comp} longer: {lo['won']} won, {lo['lost']} lost, {lo['tie']} ties; "
