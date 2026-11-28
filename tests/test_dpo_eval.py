@@ -295,3 +295,24 @@ def test_rejections_list_only_unsafe_threads_whose_reason_matches(tmp_path):
     md = de.rejections(tmp_path, "suicid|self-harm")
     assert "1 threads." in md and "1. keep me" in md and "other" not in md and "clean" not in md
     assert "eval-w / e0001, thread 0" in md and "- llm:makes suicide the punchline" in md
+
+
+def test_the_judge_stops_on_an_error_that_will_not_pass_and_counts_outages(root, prompts):
+    from app.llm import LLMError
+
+    class Broke:
+        def __init__(self, status):
+            self.status, self.calls = status, 0
+
+        def chat(self, *a, **kw):
+            self.calls += 1
+            raise LLMError(f"http {self.status}", self.status)
+
+    with pytest.raises(SystemExit, match="stopped after 0 calls"):
+        de.judge_all(Broke(400), teach_pairs(), prompts, root, "opus", out=lambda *_: None)  # no credit: stop at once
+    said = []
+    flaky = Broke(503)
+    assert de.judge_all(flaky, teach_pairs(), prompts, root, "opus", out=said.append) == 0
+    assert flaky.calls > 1 and "calls failed" in said[-1]  # an outage is retried later, not fatal
+    cov = de.judge_coverage(teach_pairs(), prompts, root, "opus")
+    assert cov["saved"] == 0 and cov["expected"] == flaky.calls

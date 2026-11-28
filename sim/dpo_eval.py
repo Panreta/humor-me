@@ -340,11 +340,26 @@ def make_client(which: str):
     return dt.make_label_client() if which == "haiku" else dp.make_judge_client(which)
 
 
+def judge_coverage(pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str) -> dict:
+    """Saved judge answers against the calls a full run makes, so a run cut short (an outage, no credit) cannot read as done."""
+    directory = judge_dir(root, dp.teach_prompt(pairs), which)
+    expected = saved = 0
+    for p in prompts:
+        lines = side_lines(root, p["id"])
+        for comp in JUDGED:
+            if lines[comp[0]] is None or lines[comp[1]] is None:
+                continue
+            for order in dp.ORDERS:
+                expected += 1
+                saved += dp._read(directory / judge_key(comp, p["id"], order)) is not None
+    return {"saved": saved, "expected": expected}
+
+
 def judge_all(client, pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str, out=print) -> int:
     """Every comparison of JUDGED on every eval prompt where both writers have a clean thread, in both orders (the first writer
     of the comparison is A in order `ab`). Cached per call, resumable. Returns calls made."""
     system = dp.teach_prompt(pairs)
-    directory, made = judge_dir(root, system, which), 0
+    directory, made, failed = judge_dir(root, system, which), 0, 0
     for p in prompts:
         lines = side_lines(root, p["id"])
         for comp in JUDGED:
@@ -358,11 +373,20 @@ def judge_all(client, pairs: list[dict], prompts: list[dict], root: pathlib.Path
                 try:
                     letter = dp.parse_pick(client.chat(system, dp.judge_user(pair, order), json_reply=dp.JUDGE_SCHEMA,
                                                        validate=dp.parse_pick))
-                except Exception:  # noqa: BLE001 - an outage is not the judge's answer; score counts it missing
+                except Exception as e:  # noqa: BLE001 - an outage is not the judge's answer; score counts it missing
+                    status = getattr(e, "status", None)
+                    if status is not None and 400 <= status < 500 and status != 429:
+                        # Credit, auth or a bad request fails every later call too: stop instead of looking finished.
+                        cause = getattr(getattr(e, "__cause__", None), "message", "") or str(e)
+                        raise SystemExit(f"{which} judge stopped after {made} calls: {e} ({cause}). Finished calls are saved; "
+                                         "fix it and run the same command again") from e
+                    failed += 1
                     continue
                 dp._write(path, {"funnier": letter})
                 made += 1
                 out(f"judged {comp[0]}{comp[1]} {p['id']} {order} ({made} calls)")
+    if failed:
+        out(f"{failed} calls failed (outage or bad reply) and are missing: run the same command again to retry them")
     return made
 
 
@@ -457,6 +481,7 @@ def score(root: pathlib.Path | None = None) -> dict:
            "proposed_wins": PROPOSED_WINS, "votes": tally(items, state, bar) if items else None, "latency": latency(prompts, root),
            "length": length_check(items, state) if items else None,
            "judges": {w: judge_tally(pairs, prompts, root, w) for w in ("opus", "haiku")},
+           "judge_coverage": {w: judge_coverage(pairs, prompts, root, w) for w in ("opus", "haiku")},
            "judge_note": "reported only; haiku labelled B's training pairs, so its read of B is circular"}
     return res
 
@@ -482,6 +507,9 @@ def table(res: dict) -> str:
             rows.append(f"| {w} bit time, median / slowest 5% | {row['p50_s']} s / {row['p95_s']} s ({row['bits']} bits, "
                         f"{row['threads_lost_to_time']} threads lost to time) | "
                         f"{'within' if row['within_budget'] else 'over'} the {res['latency']['budget_s']:.0f} s budget |")
+    for which, cov in (res.get("judge_coverage") or {}).items():
+        rows.append(f"| {which} judge, calls saved | {cov['saved']} of {cov['expected']} | "
+                    f"{'complete' if cov['saved'] == cov['expected'] else 'INCOMPLETE: run eval judge again'} |")
     for which, comps in res["judges"].items():
         for comp, v in comps.items():
             if v["consistent"] or v["flips"]:
