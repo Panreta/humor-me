@@ -1273,7 +1273,7 @@ def test_an_unreadable_gpu_report_counts_as_not_on_the_gpu():
         generate.warm_up(gen, down)
 
 
-def test_the_shipped_sample_env_writes_with_bonsai_on_ollama(monkeypatch):
+def test_the_shipped_sample_env_writes_with_the_trained_writer_on_ollama(monkeypatch):
     sample = pathlib.Path(__file__).resolve().parents[1] / "backend" / "sample.env"
     values = dict(line.split("=", 1) for line in sample.read_text(encoding="utf-8").splitlines()
                   if line and not line.startswith("#"))
@@ -1282,7 +1282,7 @@ def test_the_shipped_sample_env_writes_with_bonsai_on_ollama(monkeypatch):
     for name in ("JOKE_WRITER_PROVIDER", "JOKE_WRITER_MODEL"):
         monkeypatch.setenv(name, values[name])
     c = llm.from_env(role="joke_writer")
-    assert c.local and c.model == "bonsai-2:4b"
+    assert c.local and c.model == "humor-qwen3-B"  # D-127: the writer that won Exp 38's vote
 
 
 def test_a_writer_named_without_a_tag_is_found_as_ollama_lists_it():
