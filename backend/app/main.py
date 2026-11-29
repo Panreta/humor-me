@@ -50,7 +50,7 @@ def make_stack(room: str, writer: str | None = None):
     """(generator, safety, fallback, bridge lines). `JOKE_SOURCE=llm` brings the real model and filter; otherwise the
     bank alone, which needs no key or quota (and is what the tests run)."""
     if llm.setting("JOKE_SOURCE", "bank") == "llm":
-        return llm_stack(room)
+        return llm_stack(room, writer)
     return BankGenerator(), BankOnlySafety(), None, None
 
 

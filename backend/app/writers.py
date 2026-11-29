@@ -10,7 +10,7 @@ log = logging.getLogger(__name__)
 CHOICES: tuple[tuple[str, str], ...] = (
     ("humor-qwen3-B", "B: trained (SFT, then DPO toward Claude Haiku's picks)"),
     ("qwen3:4b-instruct", "A: untrained qwen3 (the base)"),
-    ("humor-qwen3-C", "C: trained on your 120 ranked pairs"),
+    ("humor-qwen3-C", "C: trained on 120 human-ranked pairs"),
 )
 MODELS = tuple(m for m, _ in CHOICES)
 HTTP_TIMEOUT_S = 5.0

@@ -1942,7 +1942,7 @@ Decided by the user, 2026-11-28, after Exp 38. The bar and the plan below are se
 ## <a id="d-127"></a>D-127 · 2026-11-28 — The operator picks the live joke writer per show; humor-qwen3-B is the default (user)
 Decided by the user, 2026-11-28, after Exp 38. The list, its order and the default are the user's call.
 
-**Problem.** Exp 38: B beat the base 11 of 15 (you picked B 11 of 14 decided pairs; both judges agreed). The show still ran `bonsai-2:4b`, and switching writers means editing `.env` and restarting, which is slow and error-prone in the middle of an event. Exp 41 may favour S (D-126), so the list must be easy to change.
+**Problem.** Exp 38: B beat the base 11 of 15 (the human picked B in 11 of 14 decided pairs; both judges agreed). The show still ran `bonsai-2:4b`, and switching writers means editing `.env` and restarting, which is slow and error-prone in the middle of an event. Exp 41 may favour S (D-126), so the list must be easy to change.
 
 **Options.**
 
@@ -1952,10 +1952,12 @@ Decided by the user, 2026-11-28, after Exp 38. The list, its order and the defau
 | (b) **Dropdown of installed writers in the setup form, default B** | The operator chooses in seconds; a missing model is visible before the show; the writer is in `generator_id`, so every log says who spoke | A little code; the list is hand-kept | **Yes (the user's)** |
 | (c) Random writer per show, for a live A/B | Free comparison data | Five demo shows are too few to compare anything, and it would change what the operator rehearsed | No |
 
-**List (in order).** `humor-qwen3-B` "B: trained (SFT, then DPO toward Claude Haiku's picks)"; `qwen3:4b-instruct` "A: untrained qwen3 (the base)"; `humor-qwen3-C` "C: trained on your 120 ranked pairs". `bonsai-2:4b` is not offered (the user's call); it stays `llm.OLLAMA_MODEL`, the tools' fallback, and an old `.env` naming it defaults to B. S is added after Exp 41 only if its result supports it, per D-126.
+**List (in order).** `humor-qwen3-B` "B: trained (SFT, then DPO toward Claude Haiku's picks)"; `qwen3:4b-instruct` "A: untrained qwen3 (the base)"; `humor-qwen3-C` "C: trained on 120 human-ranked pairs". `bonsai-2:4b` is not offered (the user's call); it stays `llm.OLLAMA_MODEL`, the tools' fallback, and an old `.env` naming it defaults to B. S is added after Exp 41 only if its result supports it, per D-126.
 
 **Mechanism.** `GET /writers` lists the choices and which Ollama has (`/api/tags`). `start` takes an optional `writer`; the server checks it against the list, refuses an unknown one, and ignores it when the writer is not a local model (bank, Gemini, Anthropic). Only the joke writer changes: the safety check, bank, bridges and tonight's context are untouched. Before warm-up the server unloads any other writer Ollama still holds (`keep_alive: 0`): the last show's writer stays loaded for 5 minutes, and two 2.5 GB writers plus Kokoro do not fit 8 GB, so warm-up would refuse the show (D-97, D-109). Only the offered writers and bonsai are ever unloaded.
 
 **Costs.** B passes the safety filter least (78% of threads against A's 87%, Exp 38), so more lines fall to the bank. B writes longer lines. Each trained writer needs `ollama create` from its GGUF, which exists only on the laptop.
 
-**Judgment calls, not measured.** Unloading the other writers (the failure it prevents was seen in the dev-log, the cost of the extra call was not timed); the order and contents of the list.
+**Judgment calls, not measured.** Unloading the other writers (the failure it prevents is reasoned from model sizes, not observed; the extra call was not timed); the order and contents of the list.
+
+**Pre-merge review (Opus).** The first build validated `writer` in the start message but dropped it twice, in `protocol.parse` and in `make_stack`, so every show would have run the default whatever the operator picked. Its tests caught both but never ran: they were run with the root venv, which has no FastAPI, so the file skipped. Fixed and run with `backend/.venv` (dev-log).

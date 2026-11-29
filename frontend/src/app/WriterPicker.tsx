@@ -53,7 +53,7 @@ export default function WriterPicker({ onChange }: { onChange: (writer: string |
           ))}
         </select>
       </label>
-      {!value && <p className={styles.hint}>No writer installed: `ollama create humor-qwen3-B -f Modelfile.B`</p>}
+      {!value && <p className={styles.hint}>No writer installed: run ollama create humor-qwen3-B -f Modelfile.B in data/dpo/train/gguf</p>}
     </>
   );
 }

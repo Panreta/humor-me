@@ -108,6 +108,6 @@ def parse(frame: dict) -> dict:
         if writer is not None and not (isinstance(writer, str) and 0 < len(writer) <= 64):
             raise ProtocolError("writer must be a non-empty string of at most 64 characters")
         return {"type": kind, "context": {f: context[f] for f in ("venue", "energy", "age")}, "room": msg["room"],
-                "operator": operator, "consent": consent,
+                "operator": operator, "consent": consent, **({} if writer is None else {"writer": writer}),
                 **({} if (tonight := parse_tonight(msg.get("tonight"))) is None else {"tonight": tonight})}
     raise ProtocolError(f"unknown message type {kind!r}")

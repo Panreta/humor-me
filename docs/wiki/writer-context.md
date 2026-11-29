@@ -13,7 +13,7 @@
 | **Material** (a topic plus two robot facts per bit) | **off** | Exp 33, D-117: not picked funnier |
 | **Topic only** (a topic per bit, no facts) | **off** | Exp 34, D-118: still too many hardware bits |
 | Next-bit guess (written while jokes 4 and 5 play) | on | D-115 |
-| Writer model | you pick per show: `humor-qwen3-B` (default), `qwen3:4b-instruct` (untrained), `humor-qwen3-C` | D-127 |
+| Writer model | the operator picks per show: `humor-qwen3-B` (default), `qwen3:4b-instruct` (untrained), `humor-qwen3-C` | D-127 |
 
 The guess changes *when* a bit is written, not what the writer is told.
 
