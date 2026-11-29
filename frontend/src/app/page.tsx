@@ -195,7 +195,7 @@ export default function Home() {
           {select("venue", "Venue", VENUES)}
           {select("energy", "Energy", ENERGIES)}
           {select("age", "Age", AGES)}
-          <WriterPicker onChange={(writer) => set({ writer })} />
+          <WriterPicker onChange={(choice) => set(choice)} />
           <label className={styles.field}>
             <span>Operator</span>
             <input value={setup.operator} onChange={(e) => set({ operator: e.target.value })} required />

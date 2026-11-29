@@ -46,11 +46,11 @@ def get_tts():
     return tts_engine
 
 
-def make_stack(room: str, writer: str | None = None):
+def make_stack(room: str, writer: str | None = None, prompt: str | None = None):
     """(generator, safety, fallback, bridge lines). `JOKE_SOURCE=llm` brings the real model and filter; otherwise the
     bank alone, which needs no key or quota (and is what the tests run)."""
     if llm.setting("JOKE_SOURCE", "bank") == "llm":
-        return llm_stack(room, writer)
+        return llm_stack(room, writer, prompt)
     return BankGenerator(), BankOnlySafety(), None, None
 
 
@@ -234,13 +234,17 @@ async def _show(ws: WebSocket, msg: dict, played: asyncio.Queue, live: types.Sim
         director = load_director(sessions, seed=seed)
         # Before the microphone and the log: a writer that cannot load stops the show here, not after show_start
         # with every bit on the bank.
-        writer = None
+        writer = prompt = pick_rule = None
         if writers.enabled():
             writer = writers.resolve(msg.get("writer"))  # ValueError: the show fails here with the reason
+            prompt = writers.resolve_prompt(msg.get("prompt"))
+            pick_rule = writers.resolve_pick(msg.get("distinct"))
             await asyncio.to_thread(writers.unload_others, writer)
-        elif msg.get("writer"):
-            log.info("ignored writer %s: the joke writer is not a local model", msg["writer"])
-        generator, safety, fallback, bridge_lines = make_stack(msg["room"], writer)
+        else:
+            for field in ("writer", "prompt", "distinct"):
+                if msg.get(field) is not None:
+                    log.info("ignored %s %s: the joke writer is not a local model", field, msg[field])
+        generator, safety, fallback, bridge_lines = make_stack(msg["room"], writer, prompt)
         if material := getattr(generator, "material", None):
             material.set_history(used_topics(sessions))  # D-117: a topic no earlier show used
         if tonight.enabled() and msg.get("tonight") and (set_tonight := getattr(generator, "set_tonight", None)):
@@ -273,7 +277,7 @@ async def _show(ws: WebSocket, msg: dict, played: asyncio.Queue, live: types.Sim
                            clock=clock, log=show_log, pauses=live.pauses, explore_seed=seed, operator=msg["operator"],
                            audio=audio, git_sha=sha, config=reaction_config, fallback=fallback,
                            bridge_lines=bridge_lines, cached=pool.bits, cache_info=pool,
-                           predict=predict_enabled())
+                           predict=predict_enabled(), pick_rule=pick_rule)
         finally:
             live.running = False
         status = "finished"

@@ -13,7 +13,7 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import generate, writers  # noqa: E402
+from app import distinct, generate, writers  # noqa: E402
 from app.protocol import ProtocolError, parse  # noqa: E402
 from app.rooms import ReactionConfig  # noqa: E402
 from app.tts import to_wav  # noqa: E402
@@ -203,8 +203,9 @@ def spy_stack(monkeypatch):
     from app.live import BankOnlySafety
     calls = {"stack": [], "unload": []}
 
-    def stack(room, writer=None):
+    def stack(room, writer=None, prompt=None):
         calls["stack"].append(writer)
+        calls.setdefault("prompt", []).append(prompt)
         return BankGenerator(), BankOnlySafety(), None, ["a filler"]
 
     monkeypatch.setattr(main, "make_stack", stack)
@@ -216,7 +217,7 @@ def spy_stack(monkeypatch):
 def test_a_start_with_a_writer_builds_that_stack_and_unloads_the_others(server, local, monkeypatch):
     calls = spy_stack(monkeypatch)
     msgs = run_start(writer=C)
-    assert calls == {"stack": [C], "unload": [C]} and msgs[-1]["status"] == "finished"
+    assert calls["stack"] == [C] and calls["unload"] == [C] and msgs[-1]["status"] == "finished"
 
 
 def test_a_start_without_a_writer_gets_the_default(server, local, monkeypatch):
@@ -229,7 +230,7 @@ def test_an_unknown_writer_is_an_error_and_no_show_starts(server, local, monkeyp
     calls = spy_stack(monkeypatch)
     msgs = run_start(writer="bonsai-2:4b")
     assert any(m["type"] == "error" and "unknown writer" in m["message"] for m in msgs)
-    assert msgs[-1]["status"] == "aborted" and calls == {"stack": [], "unload": []}
+    assert msgs[-1]["status"] == "aborted" and calls["stack"] == [] and calls["unload"] == []
     assert list(server.glob("*.jsonl")) == []
 
 
@@ -237,7 +238,112 @@ def test_the_bank_ignores_a_writer(server, env, monkeypatch):
     env.setenv("JOKE_SOURCE", "bank")
     calls = spy_stack(monkeypatch)
     msgs = run_start(writer=C)
-    assert msgs[-1]["status"] == "finished" and calls == {"stack": [None], "unload": []}
+    assert msgs[-1]["status"] == "finished" and calls["stack"] == [None] and calls["unload"] == []
+
+
+# --- the per-show prompt version and distinct pick (D-129) ---
+
+def test_every_offered_prompt_exists_and_v5_leads():
+    assert set(writers.PROMPT_IDS) <= set(generate.PROMPTS)
+    assert writers.PROMPT_IDS == ("gen-v5", "gen-v6", "gen-v4")
+
+
+@pytest.mark.parametrize("named, want", [(None, "gen-v5"), ("gen-v6", "gen-v6"), ("gen-v3", "gen-v5")])
+def test_default_prompt_is_prompt_id_when_offered_else_v5(monkeypatch, named, want):
+    if named:
+        monkeypatch.setattr(generate, "PROMPT_ID", named)
+    assert writers.default_prompt() == want
+
+
+def test_resolve_prompt_and_pick(env):
+    assert writers.resolve_prompt(None) == "gen-v5" and writers.resolve_prompt("gen-v6") == "gen-v6"
+    with pytest.raises(ValueError, match="unknown writer version"):
+        writers.resolve_prompt("gen-v9")
+    assert writers.resolve_pick(None) == distinct.UNIFORM
+    assert writers.resolve_pick(True) == distinct.DISTINCT and writers.resolve_pick(False) == distinct.UNIFORM
+    env.setenv("DISTINCT_PICK", "1")
+    assert writers.resolve_pick(None) == distinct.DISTINCT and writers.resolve_pick(False) == distinct.UNIFORM
+
+
+def test_listing_offers_the_versions_and_the_pick_default(local):
+    got = writers.listing(lambda url: {"models": []})
+    assert [p["id"] for p in got["prompts"]] == ["gen-v5", "gen-v6", "gen-v4"] and got["default_prompt"] == "gen-v5"
+    assert got["distinct_default"] is False
+    local.setenv("DISTINCT_PICK", "1")
+    assert writers.listing(lambda url: {"models": []})["distinct_default"] is True
+
+
+def test_start_returns_the_prompt_and_distinct_it_validated():
+    got = parsed(prompt="gen-v6", distinct=True)
+    assert got["prompt"] == "gen-v6" and got["distinct"] is True
+    assert parsed(distinct=False)["distinct"] is False
+    assert "prompt" not in parsed() and "distinct" not in parsed()
+
+
+@pytest.mark.parametrize("extra", [{"prompt": ""}, {"prompt": 3}, {"prompt": "x" * 33}, {"distinct": "yes"}, {"distinct": 1}])
+def test_start_refuses_a_malformed_prompt_or_distinct(extra):
+    with pytest.raises(ProtocolError, match="prompt|distinct"):
+        parsed(**extra)
+
+
+def test_llm_stack_builds_the_chosen_prompt(local):
+    stack_env(local)
+    assert generate.llm_stack("sim")[0].prompt_id == "gen-v5"
+    assert generate.llm_stack("sim", None, "gen-v6")[0].generator_id.startswith("gen-v6")
+
+
+def real_stack_spy(monkeypatch):
+    """The real ThreadGenerator with a scripted writer, so the logged generator_id is the one a show would write."""
+    from tests.test_generate import Filter, client, completion, thread_reply
+    seen = {}
+
+    def stack(room, writer=None, prompt=None):
+        seen["prompt"] = prompt
+        c, _ = client((200, completion(thread_reply("ok"))))
+        return generate.ThreadGenerator(c, prompt_id=prompt), Filter(), None, ["a filler"]
+
+    monkeypatch.setattr(main, "make_stack", stack)
+    monkeypatch.setattr(main, "warm_up", lambda g: None)
+    monkeypatch.setattr(writers, "unload_others", lambda keep: [])
+    return seen
+
+
+def logged(server):
+    (path,) = server.glob("*.jsonl")
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    start = next(r for r in rows if r["event"] == "show_start")
+    ids = {r["generator_id"] for r in rows if r["event"] == "candidates"}
+    return start["pick_rule"], ids
+
+
+def test_a_start_with_v6_and_distinct_is_logged_as_such(server, local, monkeypatch):
+    seen = real_stack_spy(monkeypatch)
+    assert run_start(prompt="gen-v6", distinct=True)[-1]["status"] == "finished"
+    rule, ids = logged(server)
+    assert seen["prompt"] == "gen-v6" and rule == "distinct-v1" and ids and all(i.startswith("gen-v6") for i in ids)
+
+
+def test_a_start_with_no_toggles_is_logged_as_v5_and_uniform(server, local, monkeypatch):
+    seen = real_stack_spy(monkeypatch)
+    assert run_start()[-1]["status"] == "finished"
+    rule, ids = logged(server)
+    assert seen["prompt"] == "gen-v5" and rule == "uniform" and ids and all(i.startswith("gen-v5") for i in ids)
+
+
+def test_an_unknown_prompt_fails_before_the_show_starts(server, local, monkeypatch):
+    real_stack_spy(monkeypatch)
+    msgs = run_start(prompt="gen-v9")
+    assert any(m["type"] == "error" and "unknown writer version" in m["message"] for m in msgs)
+    assert msgs[-1]["status"] == "aborted" and list(server.glob("*.jsonl")) == []
+
+
+def test_the_bank_ignores_the_prompt_and_distinct(server, env, monkeypatch):
+    env.setenv("JOKE_SOURCE", "bank")
+    calls = spy_stack(monkeypatch)
+    msgs = run_start(prompt="gen-v6", distinct=True)
+    assert msgs[-1]["status"] == "finished" and calls["prompt"] == [None]
+    rule, _ = logged(server)
+    assert rule == "uniform"
 
 
 def test_the_writers_endpoint_serves_the_listing(local, monkeypatch):

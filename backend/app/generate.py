@@ -436,10 +436,10 @@ def _show_material() -> "material_mod.ShowMaterial | None":
     return (material_mod.ShowMaterial(variant=v) if (v := material_mod.variant()) else None)
 
 
-def llm_stack(room: str, writer: str | None = None):
+def llm_stack(room: str, writer: str | None = None, prompt: str | None = None):
     """(generator, safety, fallback, bridge lines) for a show on the real model. Raises SafetyNotReady for a live
     room without the slur list. The deadlines keep a failing provider inside the bridge lines' cover."""
     safety.require_ready(room)
-    return (ThreadGenerator(writer_client(writer), material=_show_material()),
+    return (ThreadGenerator(writer_client(writer), material=_show_material(), prompt_id=prompt),
             LiveSafety(llm.from_env(FILTER_TIMING[0], role="safety_check", retries=FILTER_RETRIES, deadline_s=FILTER_TIMING[1])),
             BankGenerator(), list(BRIDGES))

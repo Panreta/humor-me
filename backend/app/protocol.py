@@ -107,7 +107,13 @@ def parse(frame: dict) -> dict:
         writer = msg.get("writer")
         if writer is not None and not (isinstance(writer, str) and 0 < len(writer) <= 64):
             raise ProtocolError("writer must be a non-empty string of at most 64 characters")
+        prompt, pick = msg.get("prompt"), msg.get("distinct")
+        if prompt is not None and not (isinstance(prompt, str) and 0 < len(prompt) <= 32):
+            raise ProtocolError("prompt must be a non-empty string of at most 32 characters")
+        if pick is not None and not isinstance(pick, bool):
+            raise ProtocolError("distinct must be true or false")
         return {"type": kind, "context": {f: context[f] for f in ("venue", "energy", "age")}, "room": msg["room"],
                 "operator": operator, "consent": consent, **({} if writer is None else {"writer": writer}),
+                **({} if prompt is None else {"prompt": prompt}), **({} if pick is None else {"distinct": pick}),
                 **({} if (tonight := parse_tonight(msg.get("tonight"))) is None else {"tonight": tonight})}
     raise ProtocolError(f"unknown message type {kind!r}")

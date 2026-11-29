@@ -8,8 +8,8 @@
 | Part | State | Decided by |
 |---|---|---|
 | Prompt **gen-v5** (a connected bit: each line builds on the one before) | **on** | Exp 27, D-111 addendum |
-| Prompt **gen-v6** (gen-v5 plus the show's memory of its openers and subjects) | **off** (candidate; `PROMPT_ID=gen-v6`) | Exp 43, D-129: result pending |
-| **Distinct pick** (play the thread least like what the show already played) | **off** (`DISTINCT_PICK=1`) | Exp 43, D-129: result pending |
+| Prompt **gen-v6** (gen-v5 plus the show's memory of its openers and subjects) | **off** by default; the operator can pick it per show ("Writer version"; env default `PROMPT_ID`) | Exp 43, D-129: result pending |
+| **Distinct pick** (play the thread least like what the show already played) | **off** by default; the operator can tick it per show (env default `DISTINCT_PICK=1`) | Exp 43, D-129: result pending |
 | **Tonight's context** (market move, one typed line, approved headlines) | **on** when you approve summaries before the show | Exp 35, D-119 |
 | Public figures from approved headlines | on only when you approve one | D-120 |
 | **Material** (a topic plus two robot facts per bit) | **off** | Exp 33, D-117: not picked funnier |

@@ -4,7 +4,7 @@ import os
 
 import httpx
 
-from app import generate, llm
+from app import distinct, generate, llm
 
 log = logging.getLogger(__name__)
 CHOICES: tuple[tuple[str, str], ...] = (
@@ -13,6 +13,13 @@ CHOICES: tuple[tuple[str, str], ...] = (
     ("humor-qwen3-C", "C: trained on 120 human-ranked pairs"),
 )
 MODELS = tuple(m for m, _ in CHOICES)
+# The writer prompt versions the operator can pick per show (D-129). Order is the user's call; keys must be in generate.PROMPTS.
+PROMPT_CHOICES: tuple[tuple[str, str], ...] = (
+    ("gen-v5", "v5: one connected bit, each line builds on the last (live since Nov 26)"),
+    ("gen-v6", "v6: v5 + show memory: the writer is told how earlier bits opened and what they were about (D-129, being tested)"),
+    ("gen-v4", "v4: older baseline, lines need not connect"),
+)
+PROMPT_IDS = tuple(p for p, _ in PROMPT_CHOICES)
 HTTP_TIMEOUT_S = 5.0
 
 
@@ -35,6 +42,26 @@ def resolve(requested: str | None) -> str:
     return requested
 
 
+def default_prompt() -> str:
+    """PROMPT_ID when it names an offered version, else gen-v5."""
+    return generate.PROMPT_ID if generate.PROMPT_ID in PROMPT_IDS else "gen-v5"
+
+
+def resolve_prompt(requested: str | None) -> str:
+    if not requested:
+        return default_prompt()
+    if requested not in PROMPT_IDS:
+        raise ValueError(f"unknown writer version {requested!r}: expected one of {', '.join(PROMPT_IDS)}")
+    return requested
+
+
+def resolve_pick(requested: bool | None) -> str:
+    """The pick rule for a show: the checkbox when sent, else DISTINCT_PICK."""
+    if requested is None:
+        return distinct.pick_rule()
+    return distinct.DISTINCT if requested else distinct.UNIFORM
+
+
 def ollama_root() -> str:
     return (os.environ.get("OLLAMA_URL") or llm.OLLAMA_URL).rstrip("/").removesuffix("/v1")
 
@@ -47,7 +74,9 @@ def listing(http=generate._ollama_json) -> dict:
     """What the picker shows. Never raises: an unreachable Ollama lists every writer as not installed."""
     if not enabled():
         return {"enabled": False, "default": None, "writers": []}
-    out: dict = {"enabled": True, "default": default()}
+    out: dict = {"enabled": True, "default": default(),
+                 "prompts": [{"id": p, "label": label} for p, label in PROMPT_CHOICES], "default_prompt": default_prompt(),
+                 "distinct_default": distinct.pick_rule() == distinct.DISTINCT}
     try:
         tags = http(f"{ollama_root()}/api/tags").get("models") or []
         have = {generate._tagged(n) for m in tags for n in (m.get("name", ""), m.get("model", "")) if n}

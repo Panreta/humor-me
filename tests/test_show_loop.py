@@ -307,7 +307,7 @@ def test_an_aborted_show_can_be_rated_but_a_show_that_never_started_cannot(serve
 
 
 def test_a_show_that_died_before_show_start_cannot_be_rated(server, monkeypatch):
-    monkeypatch.setattr(main, "make_stack", lambda room, writer=None: 1 / 0)
+    monkeypatch.setattr(main, "make_stack", lambda room, writer=None, prompt=None: 1 / 0)
     with TestClient(main.app).websocket_connect("/ws") as ws:
         ws.send_json(start("sim"))
         end = pump(ws)[-1]
@@ -450,7 +450,7 @@ def test_the_server_builds_the_cache_pool_from_the_environment_and_hands_it_to_t
     async def spy(*args, **kwargs):
         got.update(kwargs)
 
-    monkeypatch.setattr(main, "make_stack", lambda room, writer=None: (BankGenerator(), BankOnlySafety(), None, ["a filler"]))
+    monkeypatch.setattr(main, "make_stack", lambda room, writer=None, prompt=None: (BankGenerator(), BankOnlySafety(), None, ["a filler"]))
     monkeypatch.setattr(main, "warm_up", lambda g: None)
     monkeypatch.setattr(main, "run_show", spy)
     monkeypatch.delenv("BRIDGE_SKIP_HEARD", raising=False)
