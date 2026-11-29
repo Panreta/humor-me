@@ -20,6 +20,8 @@ export type ShowSetup = {
   operator: string;
   room: Room;
   consent: boolean;
+  // The joke writer the operator picked (D-127); left out when the backend offers no choice.
+  writer?: string;
   // What the operator approved on the pre-show panel (D-119); left out when nothing was approved.
   tonight?: { facts: string[]; market: string | null; gists: string[] };
 };
@@ -127,6 +129,7 @@ export function useShow() {
             room: setup.room,
             operator: setup.operator.trim(),
             consent: setup.consent,
+            ...(setup.writer ? { writer: setup.writer } : {}),
             ...(setup.tonight ? { tonight: setup.tonight } : {}),
           }),
         );

@@ -205,7 +205,7 @@ LEGACY = {"GEMINI_BASE_URL": "LLM_BASE_URL", "GEMINI_API_KEY": "LLM_API_KEY", "J
 ROLES = {"joke_writer": "JOKE_WRITER", "safety_check": "SAFETY_CHECK"}
 PROVIDERS = ("gemini", "anthropic", "ollama")  # gemini = any OpenAI-compatible endpoint at GEMINI_BASE_URL (Groq too)
 OLLAMA_URL = "http://127.0.0.1:11434/v1"  # Ollama's OpenAI-compatible endpoint; `OLLAMA_URL` overrides it
-OLLAMA_MODEL = "bonsai-2:4b"  # D-107: Exp 24's pick, the live writer and the SFT/DPO base
+OLLAMA_MODEL = "bonsai-2:4b"  # D-107: Exp 24's pick; stored DPO bits are filed under it. The live writer is JOKE_WRITER_MODEL (D-127)
 
 
 def setting(name: str, default: str = "") -> str:

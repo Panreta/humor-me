@@ -119,6 +119,10 @@ Simulated audience environment + bandit/MDP policies + regret curves. See
 # Pick an LLM provider by measuring time-to-first-token (needs backend/.env)
 backend/.venv/Scripts/python scripts/latency_probe.py --runs 5
 
+# Local writers (once): create the trained ones in Ollama, then serve with the context the show expects (D-127)
+(cd data/dpo/train/gguf && ollama create humor-qwen3-B -f Modelfile.B && ollama create humor-qwen3-C -f Modelfile.C)
+OLLAMA_CONTEXT_LENGTH=8192 ollama serve
+
 # Backend: http://localhost:8000/health, websocket at /ws
 cd backend && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
 

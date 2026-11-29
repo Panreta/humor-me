@@ -332,6 +332,7 @@ Later, during the 90k extension run:
 
 ## Process lessons
 
+- **A green suite can be a skipped suite (2026-11-28, D-127).** The writer-picker build reported all tests passing, but its new `tests/test_writers.py` had run with the root venv, which has no FastAPI, so `importorskip` skipped the whole file. Run with `backend/.venv`, 3 of its tests failed: the chosen writer was dropped in `protocol.parse` and again in `make_stack`, so every show would have used the default. Caught in review by reading the diff. Rule: run backend tests with `backend/.venv/Scripts/python -m pytest`, and read the skip count (`-rs`) before calling a suite green.
 - **Eyeball checks found every real bug.** Counts looked plausible each time; reading 10 aligned lines exposed the offset drift. Keep `scripts/inspect_events.py` in the loop for every stage.
 - **Fail loud > guess.** Lexicon and trim files stop the run on anything unseen; a human approves once.
 - **Determinism checks** (`md5sum` of outputs) made refactors safe.

@@ -1,0 +1,83 @@
+"""The joke writers the operator can pick per show (D-127). The list and its order are the user's call."""
+import logging
+import os
+
+import httpx
+
+from app import generate, llm
+
+log = logging.getLogger(__name__)
+CHOICES: tuple[tuple[str, str], ...] = (
+    ("humor-qwen3-B", "B: trained (SFT, then DPO toward Claude Haiku's picks)"),
+    ("qwen3:4b-instruct", "A: untrained qwen3 (the base)"),
+    ("humor-qwen3-C", "C: trained on 120 human-ranked pairs"),
+)
+MODELS = tuple(m for m, _ in CHOICES)
+HTTP_TIMEOUT_S = 5.0
+
+
+def enabled() -> bool:
+    return (llm.setting("JOKE_SOURCE", "bank") == "llm"
+            and (os.environ.get("JOKE_WRITER_PROVIDER") or "gemini") == "ollama")
+
+
+def default() -> str:
+    """An old `.env` still naming bonsai gets B, not a writer the picker does not offer."""
+    named = os.environ.get("JOKE_WRITER_MODEL", "")
+    return named if named in MODELS else MODELS[0]
+
+
+def resolve(requested: str | None) -> str:
+    if not requested:
+        return default()
+    if requested not in MODELS:
+        raise ValueError(f"unknown writer {requested!r}: expected one of {', '.join(MODELS)}")
+    return requested
+
+
+def ollama_root() -> str:
+    return (os.environ.get("OLLAMA_URL") or llm.OLLAMA_URL).rstrip("/").removesuffix("/v1")
+
+
+def _post(url: str, body: dict) -> None:
+    httpx.post(url, json=body, timeout=HTTP_TIMEOUT_S).raise_for_status()
+
+
+def listing(http=generate._ollama_json) -> dict:
+    """What the picker shows. Never raises: an unreachable Ollama lists every writer as not installed."""
+    if not enabled():
+        return {"enabled": False, "default": None, "writers": []}
+    out: dict = {"enabled": True, "default": default()}
+    try:
+        tags = http(f"{ollama_root()}/api/tags").get("models") or []
+        have = {generate._tagged(n) for m in tags for n in (m.get("name", ""), m.get("model", "")) if n}
+        error = None
+    except Exception as e:  # noqa: BLE001 - the page must still render
+        have, error = set(), f"{type(e).__name__}: {e}"[:120]
+    out["writers"] = [{"model": m, "label": label, "installed": generate._tagged(m) in have} for m, label in CHOICES]
+    if error:
+        out["error"] = error
+    return out
+
+
+def unload_others(keep: str, http=generate._ollama_json, post=_post) -> list[str]:
+    """Frees the VRAM of the previous show's writer: Ollama keeps it loaded for 5 minutes, and two writers plus Kokoro
+    do not fit 8 GB, so warm-up would refuse (D-97, D-109). Only writers are touched. Judgment call, not measured."""
+    root = ollama_root()
+    mine = {generate._tagged(m) for m in (*MODELS, llm.OLLAMA_MODEL)} - {generate._tagged(keep)}
+    unloaded: list[str] = []
+    try:
+        loaded = http(f"{root}/api/ps").get("models") or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("could not list loaded models: %s", e)
+        return unloaded
+    for m in loaded:
+        name = m.get("name") or m.get("model", "")
+        if generate._tagged(name) not in mine:
+            continue
+        try:
+            post(f"{root}/api/generate", {"model": name, "keep_alive": 0})
+            unloaded.append(name)
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not unload %s: %s", name, e)
+    return unloaded
