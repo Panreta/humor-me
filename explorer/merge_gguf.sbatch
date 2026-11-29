@@ -26,7 +26,7 @@ MERGED="${MERGED:-$RUNS/merged_$WRITER}"
 GGUF=$RUNS/gguf
 NAME=humor-qwen3-$WRITER
 LLAMA=$COURSE_DIR/llama.cpp
-if [ ! -x "$LLAMA/build/bin/llama-quantize" ]; then
+if [ ! -x "$LLAMA/build-portable/bin/llama-quantize" ]; then
     command -v cmake >/dev/null || uv pip install cmake
     command -v c++ >/dev/null || { echo "[stop] no C++ compiler on PATH: load a gcc module (module avail gcc)" >&2; exit 2; }
 fi
@@ -34,10 +34,12 @@ mkdir -p "$GGUF"
 [ -f "$MERGED/config.json" ] || python -m explorer.merge_lora --adapter "$ADAPTER" --base "$BASE" --out "$MERGED" --device cpu
 [ -d "$LLAMA" ] || git clone --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA"
 python "$LLAMA/convert_hf_to_gguf.py" "$MERGED" --outtype f16 --outfile "$GGUF/$NAME-f16.gguf"
-if [ ! -x "$LLAMA/build/bin/llama-quantize" ]; then
-    cmake -S "$LLAMA" -B "$LLAMA/build" -DGGML_CUDA=OFF -DLLAMA_CURL=OFF
-    cmake --build "$LLAMA/build" --target llama-quantize -j 8
+# GGML_NATIVE=OFF: a native build uses the build node's newest instructions and dies with "Illegal instruction" on an older
+# CPU node (the partition mixes generations). build-portable runs on any of them.
+if [ ! -x "$LLAMA/build-portable/bin/llama-quantize" ]; then
+    cmake -S "$LLAMA" -B "$LLAMA/build-portable" -DGGML_CUDA=OFF -DLLAMA_CURL=OFF -DGGML_NATIVE=OFF
+    cmake --build "$LLAMA/build-portable" --target llama-quantize -j 8
 fi
-"$LLAMA/build/bin/llama-quantize" "$GGUF/$NAME-f16.gguf" "$GGUF/$NAME-Q4_K_M.gguf" Q4_K_M
+"$LLAMA/build-portable/bin/llama-quantize" "$GGUF/$NAME-f16.gguf" "$GGUF/$NAME-Q4_K_M.gguf" Q4_K_M
 ls -l "$GGUF"
 rm -f "$GGUF/$NAME-f16.gguf"
