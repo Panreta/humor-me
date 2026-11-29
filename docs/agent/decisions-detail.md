@@ -1914,3 +1914,27 @@ So the review change costs 14 qwen3 and 3 bonsai threads against the first rules
 - *CI could not run Exp 40's tests (fixed).* The checkout is shallow, so `git show 3cc32b8:...` failed (8 tests). The three rule versions it reads (3cc32b8 rules-v3, 5973d47 first check, 01718b8 second check) are now committed copies in `sim/frozen/`; a test checks each equals `git show` of its commit when the commit is present, and skips otherwise. Exp 40's numbers for rules-v3 are unchanged (300, 683, 87).
 - *Diet rule, checked adversarially.* Rejected as meant: "my friend's diet", "she's overeating", "your mom's calories", "those calories you ate". Over-rejected (fail closed, accepted): a robot line with "you" or "him" elsewhere in the sentence ("I told you my battery is on a diet"; 2 robot lines in the pools); "You know what? I'm on a diet" passes because the "?" ends the sentence. Not caught, as for every body word since rules-v1: family named with "my" ("my sister is overeating", "my uncle is fat") and "you eat" phrasings not on the approved list. Invariant 1 is about people present; the LLM layer sees these. "Weight" and "fat" are strong body words already, rejected when aimed at a person.
 - *Re-checked:* bar (a) 21 of 21; the 476-line surname probe loosens 0; the first and second checks share no thread (the second excludes every key in `review.json`).
+
+## <a id="d-126"></a>D-126 · 2026-11-28 — Split B's win into SFT's share and DPO's share: S (SFT only) against A and B against S (Exp 41) (user)
+Decided by the user, 2026-11-28, after Exp 38. The bar and the plan below are set **before S has written a bit**.
+
+**Problem.** B was trained in two steps (D-123): SFT on the thread Haiku preferred in each training bit, then DPO on Haiku's consistent pairs, starting from the SFT model. Exp 38 compared only the finished B with the base A (you picked B 11 of 14 decided pairs; both judges agreed). It cannot say which step did it. SFT and DPO are the course's main deliverable, so the report needs to credit the right one, and if SFT alone is as funny as B, the cheaper SFT model is a live-writer candidate too.
+
+**Options.**
+
+| Option | For | Against | Chosen |
+|---|---|---|---|
+| (a) Report B's gain as "SFT plus DPO", no new run | No cost | DPO's own effect stays unknown, and DPO is the deliverable | No |
+| (b) Judges only on S (Opus, Haiku) | About $2, no votes | Neither judge passed the gate against your taste (Exp 36, 37); Haiku picked S's and B's data, so it is circular | Reported only |
+| (c) **30 blind votes, 15 S against A and 15 B against S, plus both judges** | Same design and bar as Exp 38; both steps measured | About 2.5 h of voting; 15 pairs per comparison detect only a large gap | **Yes** |
+| (d) 15 B against S only | Half the votes | Says nothing about SFT against the base (wins are not transitive) | No |
+
+**S.** The merged SFT model `dpo_B.sbatch` already built (`runs/merged_sft_B`, fp16, the base's tokenizer) converted to a Q4_K_M GGUF by `merge_gguf.sbatch` with `MERGED=` pointing at it (no new training, no re-merge), served as `humor-qwen3-S` with B's Modelfile (only the weights differ).
+
+**Method (`sim/sft_eval.py`).** S writes one bit per Exp 38 eval prompt through the live request path (`python -m sim.dpo_pairs eval write --writer humor-qwen3-S`); A's and B's Exp 38 bits are reused, so B and A are not rewritten. The first clean thread is compared, as in Exp 38. **Votes:** 30 blind pairs, 15 S against A and 15 B against S, on the 30 eval prompts Exp 38 did not vote on, so you never judge a bit you have seen. Only 29 of those have clean A and B threads, so at least one pair falls back to an Exp 38 voted prompt (unseen prompts first, then Exp 38's, same seeded order). Sides seeded, ties allowed, no skip, stamped, the first vote freezes the plan; its own bar and answers under `data/dpo/train/eval/sft/`. **Judges:** Opus 5.5 and Haiku 5.5 on S against A and B against S, all 60 prompts, both orders, Exp 38's teach pairs (240 calls each; Opus about $1.8). Answers sit beside Exp 38's under new keys (`SA-`, `BS-`), so Exp 38's record is untouched. **Also reported:** S's bit time against the 12 s budget and its safety pass rate (B passed 78%, the lowest; if SFT alone keeps more threads, that matters for the switch).
+
+**Bar (proposed, Exp 38's; the user fixes it with `sft_eval bar --wins N` before the first vote).** A comparison passes when its first writer wins at least 10 of 15. A coin flip reaches it 15.1%; either comparison by luck 27.9%. **Readings, fixed now:** both met: both steps helped. S against A met, B against S not: SFT did it, DPO is not shown to add anything. S against A not met, B against S met: DPO did it. Neither: neither step is shown to help alone at 15 pairs.
+
+**What would change the live-writer switch (D-123's follow-up, waiting on this).** If B against S is not met and S passes at least as many threads through the safety filter as B, S is offered as the live writer instead of B. Otherwise the switch goes to B as planned. The user decides.
+
+**Judgment calls, not measured.** 15 pairs per comparison (Exp 38's count; enough only for a large gap); reusing A's and B's bits (same prompts, so B against S is paired the same way as Exp 38's pairs); Exp 38's bar for both comparisons; S served with B's Modelfile. **Not controlled:** you have seen B's and A's style in Exp 38's 30 pairs, so the votes are not blind to style, only to which pair is which.

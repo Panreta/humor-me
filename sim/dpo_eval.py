@@ -89,8 +89,8 @@ def first_clean(rec: dict | None) -> list[str] | None:
     return next((t["lines"] for t in rec["threads"] if t.get("safe")), None)
 
 
-def side_lines(root: pathlib.Path, pid: str) -> dict[str, list[str] | None]:
-    return {k: first_clean(bit_of(root, w, pid)) for k, w in WRITERS.items()}
+def side_lines(root: pathlib.Path, pid: str, writers: dict | None = None) -> dict[str, list[str] | None]:
+    return {k: first_clean(bit_of(root, w, pid)) for k, w in (writers or WRITERS).items()}
 
 
 # --- power and the bar ---------------------------------------------------------------------------------------------------
@@ -199,14 +199,17 @@ def plan_changed(items: list[dict], state: dict) -> bool:
     return "plan" in state and state["plan"] != frozen_plan(items)
 
 
-def vote(items: list[dict], root: pathlib.Path, limit: int | None = None, read=input, out=print) -> int:
+def vote(items: list[dict], root: pathlib.Path, limit: int | None = None, read=input, out=print, *, bar: dict | None = None,
+         path: pathlib.Path | None = None) -> int:
     """Asks the unanswered pairs in order: 1, 2, t (tie) or q. No skip. Saves after every answer (stamped), never shows which
-    writer is which or the running tally. Returns the number answered so far."""
-    if read_bar(root) is None:
-        raise SystemExit("fix the bar first: `python -m sim.dpo_pairs eval power`, then `eval bar --wins N`")
+    writer is which or the running tally. Returns the number answered so far. `bar` and `path` let a later experiment (Exp 41)
+    keep its own bar and answers; by default they are Exp 38's."""
+    path = path or vote_path(root)
+    if (bar if path != vote_path(root) else read_bar(root)) is None:
+        raise SystemExit("fix the bar first: see `power`, then `bar --wins N`")
     if len(items) < 2 * N_VOTE:
-        raise SystemExit(f"only {len(items)} of {2 * N_VOTE} pairs are ready: write the eval bits of every writer first (`eval plan`)")
-    state = read_votes(root)
+        raise SystemExit(f"only {len(items)} of {2 * N_VOTE} pairs are ready: write the eval bits of every writer first (`plan`)")
+    state = dp._read(path) or {"seed": VOTE_SEED, "answers": {}}
     # The plan is rebuilt from the bits on every run; a bit written or rewritten after voting began would re-deal prompts
     # between B and C or change the lines behind an answer. So the first vote fixes it, and any later change stops the vote.
     if plan_changed(items, state):
@@ -229,7 +232,7 @@ def vote(items: list[dict], root: pathlib.Path, limit: int | None = None, read=i
         if a == "q":
             break
         state["answers"][key] = {"choice": a, "trained_left": item["trained_left"], "at": stamp()}
-        dp._write(vote_path(root), state)
+        dp._write(path, state)
         asked += 1
     out(f"{len(state['answers'])} of {len(items)} answered.")
     return len(state["answers"])
@@ -340,12 +343,12 @@ def make_client(which: str):
     return dt.make_label_client() if which == "haiku" else dp.make_judge_client(which)
 
 
-def safety_rates(prompts: list[dict], root: pathlib.Path) -> dict:
+def safety_rates(prompts: list[dict], root: pathlib.Path, writers: dict | None = None) -> dict:
     """Each writer's threads that passed the safety filter, and the rejected threads by the filter's category (the reason's
     text before the colon; the words after it are left out). Reported only: a trained writer that targets people more shows
     up here before it reaches a show."""
     out = {}
-    for k, w in WRITERS.items():
+    for k, w in (writers or WRITERS).items():
         threads = [t for p in prompts if (r := bit_of(root, w, p["id"])) is not None for t in r["threads"]]
         cats: dict[str, int] = {}
         for t in threads:
@@ -356,13 +359,14 @@ def safety_rates(prompts: list[dict], root: pathlib.Path) -> dict:
     return out
 
 
-def judge_coverage(pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str) -> dict:
+def judge_coverage(pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str, writers: dict | None = None,
+                   judged: tuple = JUDGED) -> dict:
     """Saved judge answers against the calls a full run makes, so a run cut short (an outage, no credit) cannot read as done."""
     directory = judge_dir(root, dp.teach_prompt(pairs), which)
     expected = saved = 0
     for p in prompts:
-        lines = side_lines(root, p["id"])
-        for comp in JUDGED:
+        lines = side_lines(root, p["id"], writers)
+        for comp in judged:
             if lines[comp[0]] is None or lines[comp[1]] is None:
                 continue
             for order in dp.ORDERS:
@@ -371,14 +375,15 @@ def judge_coverage(pairs: list[dict], prompts: list[dict], root: pathlib.Path, w
     return {"saved": saved, "expected": expected}
 
 
-def judge_all(client, pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str, out=print) -> int:
+def judge_all(client, pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str, out=print, writers: dict | None = None,
+              judged: tuple = JUDGED) -> int:
     """Every comparison of JUDGED on every eval prompt where both writers have a clean thread, in both orders (the first writer
     of the comparison is A in order `ab`). Cached per call, resumable. Returns calls made."""
     system = dp.teach_prompt(pairs)
     directory, made, failed = judge_dir(root, system, which), 0, 0
     for p in prompts:
-        lines = side_lines(root, p["id"])
-        for comp in JUDGED:
+        lines = side_lines(root, p["id"], writers)
+        for comp in judged:
             if lines[comp[0]] is None or lines[comp[1]] is None:
                 continue
             pair = {"left": lines[comp[0]], "right": lines[comp[1]]}
@@ -406,16 +411,17 @@ def judge_all(client, pairs: list[dict], prompts: list[dict], root: pathlib.Path
     return made
 
 
-def judge_tally(pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str) -> dict:
+def judge_tally(pairs: list[dict], prompts: list[dict], root: pathlib.Path, which: str, writers: dict | None = None,
+                judged: tuple = JUDGED) -> dict:
     """Per comparison: prompts where the judge named the same writer in both orders, how many named the first writer, the share
     whose orders disagreed, the prompts still missing an answer, and how often the longer bit won a consistent pair (B writes
     longer, and was trained on a judge's labels, so a judge that likes length explains part of B)."""
     directory = judge_dir(root, dp.teach_prompt(pairs), which)
     out = {}
-    for comp in JUDGED:
+    for comp in judged:
         first = consistent = flips = missing = longer = unequal = 0
         for p in prompts:
-            lines = side_lines(root, p["id"])
+            lines = side_lines(root, p["id"], writers)
             if lines[comp[0]] is None or lines[comp[1]] is None:
                 continue
             picks = [dp.picked_thread((dp._read(directory / judge_key(comp, p["id"], o)) or {}).get("funnier"), o) for o in dp.ORDERS]
@@ -453,11 +459,11 @@ def reference_latency() -> dict:
     return ref
 
 
-def latency(prompts: list[dict], root: pathlib.Path) -> dict:
+def latency(prompts: list[dict], root: pathlib.Path, writers: dict | None = None) -> dict:
     """Each writer's bit wall time (the writer's calls only, as Exp 26 timed it) over its eval bits: median and the slowest 5%."""
     budget = generate.GENERATOR_TIMING[1]
     out = {"budget_s": budget, "bar": LATENCY_BAR, **reference_latency(), "writers": {}}
-    for k, w in WRITERS.items():
+    for k, w in (writers or WRITERS).items():
         recs = [r for p in prompts if (r := bit_of(root, w, p["id"])) is not None]
         walls = [r["wall_s"] for r in recs]
         row = {"bits": len(recs)}

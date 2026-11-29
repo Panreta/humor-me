@@ -2,6 +2,8 @@
 # Merge a trained adapter and convert the result to a Q4_K_M GGUF for Ollama (D-124), on the CPU partition (no GPU needed, 256 GB RAM):
 #   WRITER=B ADAPTER=data/dpo/train/runs/dpo_B BASE=data/dpo/train/runs/merged_sft_B sbatch explorer/merge_gguf.sbatch
 #   WRITER=C ADAPTER=data/dpo/train/runs/dpo_C sbatch explorer/merge_gguf.sbatch      # BASE defaults to Qwen/Qwen3-4B-Instruct-2507
+#   WRITER=S ADAPTER=data/dpo/train/runs/sft_B MERGED=data/dpo/train/runs/merged_sft_B sbatch explorer/merge_gguf.sbatch
+#     (Exp 41, D-126: B after SFT only. dpo_B.sbatch already merged it, so MERGED reuses that folder and the merge is skipped.)
 # Output: data/dpo/train/runs/gguf/humor-qwen3-<WRITER>-Q4_K_M.gguf (about 2.5 GB), to copy back to the laptop.
 # Steps: merge_and_unload to fp16 safetensors, llama.cpp convert_hf_to_gguf.py --outtype f16, build llama-quantize once, quantize.
 # First run builds llama.cpp under $COURSE_DIR/llama.cpp: it needs a C++ compiler and cmake. CPU nodes have no cmake on PATH, so the
@@ -20,7 +22,7 @@ source explorer/env.sh
 : "${ADAPTER:?set ADAPTER=<adapter folder>}"
 BASE="${BASE:-Qwen/Qwen3-4B-Instruct-2507}"
 RUNS=data/dpo/train/runs
-MERGED=$RUNS/merged_$WRITER
+MERGED="${MERGED:-$RUNS/merged_$WRITER}"
 GGUF=$RUNS/gguf
 NAME=humor-qwen3-$WRITER
 LLAMA=$COURSE_DIR/llama.cpp
