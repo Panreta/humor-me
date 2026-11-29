@@ -159,6 +159,7 @@ def play_show(client, check, plan: dict, arm: str, directory: pathlib.Path) -> l
         if rec is None:
             rec = write_bit(gen, check, plan, arm, bit)
             _write(path, rec)
+            print(f"show {plan['show'] + 1}, arm {arm}, bit {bit + 1} of {len(plan['modes'])}: written in {rec['wall_s']:.1f} s", flush=True)
         elif rec["played"]:
             gen.remember(rec["played"]["premise"], rec["played"]["lines"])
         recs.append(rec)
@@ -367,7 +368,11 @@ def params(n_shows: int = N_SHOWS, n_bits: int = N_BITS) -> dict:
 def judge_themes(judge, records: dict[tuple[int, str], list[dict]], directory: pathlib.Path) -> dict:
     out = {}
     for a in ARMS:
-        shows = {str(s): theme_repeats(judge, recs, directory) for (s, arm), recs in sorted(records.items()) if arm == a}
+        shows = {}
+        for (s, arm), recs in sorted(records.items()):
+            if arm == a:
+                shows[str(s)] = theme_repeats(judge, recs, directory)
+                print(f"theme labels: arm {a}, show {s + 1} done", flush=True)  # every pair of bits: the slow quiet step
         out[a] = {"shows": shows, "theme_repeats": sum(x["theme_repeats"] for x in shows.values()),
                   "bits_checked": sum(x["bits_checked"] for x in shows.values())}
     return out

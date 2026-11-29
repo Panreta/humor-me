@@ -8,15 +8,15 @@ from app import distinct, generate, llm
 
 log = logging.getLogger(__name__)
 CHOICES: tuple[tuple[str, str], ...] = (
-    ("humor-qwen3-B", "B: trained (SFT, then DPO toward Claude Haiku's picks)"),
-    ("qwen3:4b-instruct", "A: untrained qwen3 (the base)"),
-    ("humor-qwen3-C", "C: trained on 120 human-ranked pairs"),
+    ("humor-qwen3-B", "B: trained (SFT, then DPO toward Claude Haiku's picks); won the blind vote, repeats its openers most"),
+    ("qwen3:4b-instruct", "A: untrained qwen3 (the base); more varied openers"),
+    ("humor-qwen3-C", "C: trained on 120 human-ranked pairs; most varied openers, tied the base on votes"),
 )
 MODELS = tuple(m for m, _ in CHOICES)
 # The writer prompt versions the operator can pick per show (D-129). Order is the user's call; keys must be in generate.PROMPTS.
 PROMPT_CHOICES: tuple[tuple[str, str], ...] = (
     ("gen-v5", "v5: one connected bit, each line builds on the last (live since Nov 26)"),
-    ("gen-v6", "v6: v5 + show memory: the writer is told how earlier bits opened and what they were about (D-129, being tested)"),
+    ("gen-v6", "v6: v5 + show memory: the writer is told how earlier bits opened and what they were about (Exp 43: barely cut repeats with B)"),
     ("gen-v4", "v4: older baseline, lines need not connect"),
 )
 PROMPT_IDS = tuple(p for p, _ in PROMPT_CHOICES)

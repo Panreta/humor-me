@@ -102,7 +102,7 @@ export default function WriterPicker({ onChange }: { onChange: (choice: WriterCh
             />
             Pick the most different thread (D-129)
           </label>
-          <p className={styles.hint}>Of the 3 drafts per bit, plays the one least like what this show already said.</p>
+          <p className={styles.hint}>Of the 3 drafts per bit, plays the one least like what this show already said (Exp 43: little effect with B, whose drafts usually open alike).</p>
         </>
       )}
       {!value && <p className={styles.hint}>No writer installed: run ollama create humor-qwen3-B -f Modelfile.B in data/dpo/train/gguf</p>}
