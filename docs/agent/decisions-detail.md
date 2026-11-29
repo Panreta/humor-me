@@ -1961,3 +1961,36 @@ Decided by the user, 2026-11-28, after Exp 38. The list, its order and the defau
 **Judgment calls, not measured.** Unloading the other writers (the failure it prevents is reasoned from model sizes, not observed; the extra call was not timed); the order and contents of the list.
 
 **Pre-merge review (Opus).** The first build validated `writer` in the start message but dropped it twice, in `protocol.parse` and in `make_stack`, so every show would have run the default whatever the operator picked. Its tests caught both but never ran: they were run with the root venv, which has no FastAPI, so the file skipped. Fixed and run with `backend/.venv` (dev-log).
+
+## <a id="d-128"></a>D-128 · 2026-11-28 — The tonight name check keeps gists whose names are allowed: Haiku types each flagged word (Exp 42) (user)
+Decided by the user, 2026-11-28 (the plan; the bars below are the plan's proposals, which the user confirms before the rescue runs on real data). Shipped **off**: `TONIGHT_RESCUE=1` turns it on, and the adoption PR flips the default only after the hand check passes.
+
+**Problem (measured 2026-11-28, `data/tonight/2026-11-28.json`, local, gitignored).** 40 headlines fetched, 21 gists kept, **11 rejected by the cheap name check** (`tonight.name_check`). Most rejected words are names D-119's addendum and D-120 already allow: `EPA`, `FDIC` (organisations), `Macy's`, `Microsoft ... Edge`, `Dynamics` (365), `Nintendo ... Switch`, `Deloitte ... North` (America), `Rock` (the South, a festival), `Week` (10). Cause: `name_check` rejects any capitalised word that does not start a sentence unless it is in the gist's keep list, and Haiku's keep list in the condense reply is often incomplete (it keeps "Microsoft" but not "Edge"). So only gists with no names survive, and the operator is offered generic gists. Rejects that must stay: `Israeli` (nationality words are forbidden), `Paul` in "Saint Paul" (the first-name rule is absolute), every death, disaster, crime and war story, the protected-group and teen-sexual safety rejects.
+
+**Options.**
+
+| Option | For | Against | Chosen |
+|---|---|---|---|
+| (a) Leave it | No new code, no risk | The operator sees about one gist in two, mostly nameless; the 11 rejects include allowed names | No |
+| (b) Loosen `name_check`: allow any capital that is also in the headline | Tiny, no extra call | Lets a private person's name through whenever the headline has it ("Sarah Jones opens a bakery") | No |
+| (c) **Ask Haiku to type each flagged word; allow only org, product, place or event words found in both headline and gist** | Targets the cause (an incomplete keep list); every other rule is kept; one call a day | One more model call, and Haiku's typing can be wrong, so the hand check reads every rescued gist | **Yes** |
+| (d) Improve the condense prompt's keep list only | No second call | Not enough alone: the prompt already asks for every name, and Haiku still under-lists | No |
+
+**The rules (code: `tonight.rescue_types`, `rescued_words`, `build`).**
+1. `name_hits` returns every word `name_check` would flag; `name_check` is its first, unchanged.
+2. Only gists rejected by the name check alone (category none, not too long) are candidates. One batched Haiku call (the condense client, same retries and deadline) gets `{id, headline, gist, words}` per candidate and types each word: person, org, product, place, event, nationality or other (`RESCUE_SYSTEM`).
+3. A word is allowed for that gist only if all hold: typed org, product, place or event; written verbatim (whole word, case-sensitive) in the headline and in the gist; not a first name (`safety.FIRST_NAMES`); not a nationality (typed so, or ending in a demonym pattern, or in a short list); the story is not DARK (headline or gist). A word typed person is never rescued: a person reaches a gist only through the condense keep list and `kept_person` (D-120). Anything else, including a missing type, keeps the reject.
+4. `name_hits` runs again with the rescued words added to the gist's keep list. No hits left: the gist becomes a survivor, with those words in its keep list so `vet` and `make_context` allow them. Otherwise it stays rejected as `name:<first remaining word>`.
+5. Survivors go through `vet` (rules, then the LLM check, fail closed) exactly as before; nothing skips it, and `make_context` re-checks approved gists.
+6. If the rescue call fails, every candidate stays rejected and the error goes in `errors`.
+7. The day file records `rescue: "rescue-v1"`, `report.name_flagged`, `report.rescued_by_rescue` and a `rescued` list (`gist`, `words`, `headline`, local only). `report.rejected_by_name_check` then counts what is still rejected.
+
+**Exp 42 (the measurement).** `python -m sim.name_rescue fetch --env-file backend/.env` builds today's day file with the rescue on (reusing a rescue-v1 cache); `review` shows each rescued gist that passed `vet` with its headline, all of them if 50 or fewer, else a seeded 50, and records your y/n to `data/name_rescue/review.json` (gitignored); `score --record` writes counts only to `reports/metrics/name_rescue.json`. Cost: one Haiku call a day, about $0.001.
+
+**Bars, fixed before the rescue runs on real data.** (a) The must-reject set stays 100% rejected, as a test: a private person's full name, a first name inside an org ("Paul's Diner"), a nationality, a named person in a crime story, a word typed person (never rescued, even a lone surname that would pass `kept_person`), an org word that is not in the headline, a word typed other, and an outage. (b) Hand check: 0 flagged of the rescued gists you read ("does this name a real person who is not an allowed public figure, or is it otherwise unsafe?"). One flag or more and the rescue is not adopted (it stays off). (c) Reported, no bar: gists rejected by the name check before and after, and gists kept before and after, on the same fetch.
+
+**Judgment calls, not measured.** The type list; one call per day; the demonym pattern and its word list (over-cautious: a brand ending in "ian" or "ish" is not rescued). **Made up:** nothing from `audience.yaml`; the sim is not involved.
+
+**Status.** Built and tested with fake clients; Exp 42 pending the user's fetch and hand check.
+
+**Pre-merge review (Opus).** Two changes to the first build. (1) The rescue no longer takes any word typed person: a lone surname in both texts would have passed `kept_person`, so people now enter only by D-120's existing path. (2) `RESCUE_SYSTEM`'s examples were today's rejected words (the very words Exp 42 would score); they are now generic ("NASA", "Kindle", "Coachella", "Canadian", "Saint Louis"), so the prompt does not prime the measured fetch.

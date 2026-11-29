@@ -284,24 +284,101 @@ def caps_tokens(names) -> frozenset:
                                         for w in TOKEN.findall(n))
 
 
-def name_check(gist: str, allow: frozenset = frozenset(), people: frozenset = frozenset()) -> str | None:
-    """The first likely proper name in a gist, else None: a capitalized word that does not start a sentence and is not an
-    allowed one, or a first name from the safety rules' list. Allowed: the small allowlist (`S&P`, `AI`...), the holiday
-    and event words in `safety.OCCASIONS`, and `allow`, the kept names of this gist (a team or sports event). A first name
-    is a name even inside a kept one. `people` are the gist's kept public figures (D-120), masked as whole names. Acronyms count unless allowed, because an acronym is usually an organisation.
-    Cheap and over-cautious on purpose: `app.safety` still reads the gist after it."""
+def name_hits(gist: str, allow: frozenset = frozenset(), people: frozenset = frozenset()) -> list[str]:
+    """Every likely proper name in a gist, in order and without repeats: a capitalized word that does not start a sentence and
+    is not an allowed one, or a first name from the safety rules' list. Allowed: the small allowlist (`S&P`, `AI`...), the
+    holiday and event words in `safety.OCCASIONS`, and `allow`, the kept names of this gist (a team or sports event). A first
+    name is a name even inside a kept one. `people` are the gist's kept public figures (D-120), masked as whole names.
+    Acronyms count unless allowed, because an acronym is usually an organisation. Cheap and over-cautious on purpose:
+    `app.safety` still reads the gist after it."""
     text = safety.mask_places(safety.mask_occasions(safety.mask_phrases(
         safety.mask_people(gist.strip().replace("U.S.", "US"), people), allow)))
+    hits: list[str] = []
     for sentence in safety.SENTENCE_END.split(text):
         for i, w in enumerate(TOKEN.findall(sentence)):
             base = w.removesuffix("'s").removesuffix("\u2019s")
             if base.lower() in safety.FIRST_NAMES:
-                return w
-            if base in NAME_ALLOW or base in CALENDAR or base in allow:
+                hit = True
+            elif base in NAME_ALLOW or base in CALENDAR or base in allow:
                 continue
-            if i and base[0].isupper():
-                return w
-    return None
+            else:
+                hit = bool(i and base[0].isupper())
+            if hit and w not in hits:
+                hits.append(w)
+    return hits
+
+
+def name_check(gist: str, allow: frozenset = frozenset(), people: frozenset = frozenset()) -> str | None:
+    """The first word `name_hits` flags, else None."""
+    hits = name_hits(gist, allow, people)
+    return hits[0] if hits else None
+
+
+# --- the rescue: type each flagged word instead of trusting Haiku's keep list (D-128) -----------------------------------
+
+RESCUE_VERSION = "rescue-v1"
+RESCUE_TYPES = ("person", "org", "product", "place", "event", "nationality", "other")
+RESCUE_ALLOWED = frozenset({"org", "product", "place", "event"})  # never a person: names of people come in only by D-120
+RESCUE_SYSTEM = """You sort capitalized words from news gists for a stand-up robot's background. You get numbered items, each with the source headline, a gist and the capitalized words in the gist that need a type. For every word give its type:
+
+person: a human's name, first or last, a public figure or not. org: a company, agency, institution, team or other organisation ("NASA", "Unilever"). product: a named product or part of one ("Kindle", "Outlook", "Pixel"). place: a named place that is not a person's name. event: a named event, festival, season or series ("Coachella", "Round 3"). nationality: what people from a country are called, or anything about a group of people ("Canadian"). other: anything else, or anything you are unsure of.
+
+Judge the word as it is used in that gist. A word that is part of a person's name is a person, even inside something that looks like an organisation ("Saint Louis"). When unsure, answer other.
+
+Reply with JSON only: {"items": [{"id": 0, "words": [{"word": "Kindle", "type": "product"}]}, ...]} with one entry per id and one per word."""
+RESCUE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"],
+                 "properties": {"items": {"type": "array", "items": {
+                     "type": "object", "additionalProperties": False, "required": ["id", "words"],
+                     "properties": {"id": {"type": "integer"}, "words": {"type": "array", "items": {
+                         "type": "object", "additionalProperties": False, "required": ["word", "type"],
+                         "properties": {"word": {"type": "string"},
+                                        "type": {"type": "string", "enum": list(RESCUE_TYPES)}}}}}}}}}
+# What people from a country are called is a protected attribute: never rescued, whatever Haiku typed it as.
+DEMONYM = re.compile(r"(?:ian|ians|ican|icans|ese|ish|ean|eans|ani|anis|eli|elis)$")
+DEMONYM_WORDS = frozenset({"French", "Dutch", "Swiss", "Thai", "Czech", "Greek", "Welsh", "Briton", "Britons", "Scot", "Scots"})
+
+
+def rescue_enabled(environ=None) -> bool:
+    """The TONIGHT_RESCUE setting: on only when it is exactly 1 (D-128: off until the hand check is read)."""
+    return (os.environ if environ is None else environ).get("TONIGHT_RESCUE", "").strip() == "1"
+
+
+def parse_rescue(reply: str, n: int) -> dict[int, dict[str, str]]:
+    """{id: {word: type}}. Raises ValueError unless every id 0..n-1 is answered once. An unknown type is "other"."""
+    got: dict[int, dict[str, str]] = {}
+    for item in json.loads(llm.strip_fence(reply))["items"]:
+        i = item["id"]
+        if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n and i not in got and isinstance(item["words"], list):
+            got[i] = {w["word"]: w["type"] if w.get("type") in RESCUE_TYPES else "other"
+                      for w in item["words"] if isinstance(w, dict) and isinstance(w.get("word"), str)}
+    if len(got) != n:
+        raise ValueError("missing or malformed items")
+    return got
+
+
+def rescue_types(flagged: list[tuple[str, str, list[str]]], client) -> list[dict[str, str]]:
+    """One call for the day: the type of every flagged word, per (headline, gist, words). Raises on any failure."""
+    user = json.dumps([{"id": i, "headline": h, "gist": g, "words": w} for i, (h, g, w) in enumerate(flagged)])
+    reply = client.chat(RESCUE_SYSTEM, user, json_reply=RESCUE_SCHEMA, validate=lambda r: parse_rescue(r, len(flagged)))
+    got = parse_rescue(reply, len(flagged))
+    return [got[i] for i in range(len(flagged))]
+
+
+def rescued_words(gist: str, headline: str, types: dict[str, str]) -> tuple[list[str], list[str]]:
+    """(words to allow, public figures) for one gist from Haiku's types. A word is allowed only when typed org, product, place
+    or event; written verbatim in both the headline and the gist (so an invented one cannot get in); not a first name; not a
+    nationality; and the story is not death, disaster, crime or war. A word typed person is never rescued: a person's name
+    reaches a gist only through the condense keep list and `kept_person` (D-120). Anything else stays flagged. Judgment
+    call, not measured. `people` stays empty; it is kept in the return so callers need no change."""
+    dark = DARK.search(headline.lower()) or DARK.search(gist.lower())
+    allow, people = [], []
+    for word, kind in types.items():
+        base = word.removesuffix("'s").removesuffix("\u2019s")
+        found = rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z])"
+        if (kind in RESCUE_ALLOWED and not dark and re.search(found, headline) and re.search(found, gist)
+              and base.lower() not in safety.FIRST_NAMES and base not in DEMONYM_WORDS and not DEMONYM.search(base)):
+            allow.append(word)
+    return allow, people
 
 
 def vet(texts: list[str], client, age: str = STRICT_AGE, allow_caps: frozenset = frozenset(),
@@ -341,13 +418,18 @@ def _zero_report() -> dict:
             "rejected_by_name_check": 0, "rejected_by_safety": 0, "kept": 0}
 
 
-def build(get, condense_client, safety_client, now: datetime.datetime | None = None) -> dict:
+def build(get, condense_client, safety_client, now: datetime.datetime | None = None, rescue: bool | None = None) -> dict:
     """One day's fetch: {date, fetched_at, sources, market, gists, report, errors}. A failed half is an entry in `errors`
-    and an empty result, never a raise: the show then runs as it does without tonight's context."""
+    and an empty result, never a raise: the show then runs as it does without tonight's context. `rescue` (default: the
+    TONIGHT_RESCUE setting, off) adds the typing step for gists the name check alone rejects (D-128)."""
+    rescue = rescue_enabled() if rescue is None else rescue
     now = now or datetime.datetime.now(datetime.timezone.utc)
     out = {"date": now.astimezone().date().isoformat(), "fetched_at": now.isoformat(timespec="seconds"),
            "sources": {"news": news_urls(), "market": MARKET_URL},
            "market": None, "gists": [], "keep": {}, "people": {}, "report": _zero_report(), "errors": [], "rejected": []}
+    if rescue:
+        out["rescue"], out["rescued"] = RESCUE_VERSION, []
+        out["report"].update(name_flagged=0, rescued_by_rescue=0)
     try:
         out["market"] = parse_market(_get_retrying(get, MARKET_URL))
     except Exception as e:  # noqa: BLE001 - any failure of this half only drops the market line
@@ -363,10 +445,12 @@ def build(get, condense_client, safety_client, now: datetime.datetime | None = N
             out["errors"].append(f"headlines: {url}: {type(e).__name__}: {e}"[:300])
     report["fetched"] = len(headlines)
     pairs = []
+    heads: list[str] = []  # the source headline of each pair, for the rescue
     for start in range(0, len(headlines), CONDENSE_BATCH):
         batch = headlines[start:start + CONDENSE_BATCH]
         try:
             pairs += condense(batch, condense_client)
+            heads += batch
         except Exception as e:  # noqa: BLE001 - a failed batch loses its headlines, not the day
             out["errors"].append(f"headlines: condense {start}-{start + len(batch) - 1}: {type(e).__name__}: {e}"[:300])
     if not pairs:
@@ -377,7 +461,8 @@ def build(get, condense_client, safety_client, now: datetime.datetime | None = N
     # Every gist that does not reach the operator is kept with its reason (local, gitignored), so a filter that is too
     # strict shows up in the day's file instead of only as a count (Exp 35 could not say why its 3 name rejects were).
     rejected = out["rejected"]
-    for category, gist, keep, people in pairs:
+    flagged = []  # (gist, keep, people, headline, hits): rejected by the name check alone, a rescue candidate
+    for (category, gist, keep, people), headline in zip(pairs, heads):
         if category != "none":
             report["dropped_by_category"][category] += 1
             rejected.append({"gist": gist, "reason": f"category:{category}"})
@@ -386,13 +471,34 @@ def build(get, condense_client, safety_client, now: datetime.datetime | None = N
         elif len(gist) > MAX_GIST_CHARS:  # the start message refuses it (app.protocol), so the operator must not be offered it
             report["dropped_too_long"] += 1
             rejected.append({"gist": gist, "reason": "too_long"})
-        elif hit := name_check(gist, caps_tokens(keep), frozenset(people)):
-            report["rejected_by_name_check"] += 1
-            rejected.append({"gist": gist, "reason": f"name:{hit}"})
+        elif hits := name_hits(gist, caps_tokens(keep), frozenset(people)):
+            flagged.append((gist, keep, people, headline, hits))
         elif gist not in survivors:
             survivors.append(gist)
             keeps[gist] = keep
             peoples[gist] = people
+    typed: list[dict[str, str]] = []
+    if rescue and flagged:
+        report["name_flagged"] = len(flagged)
+        try:  # fail closed: without the typing every flagged gist stays rejected
+            typed = rescue_types([(h, g, hits) for g, _, _, h, hits in flagged], condense_client)
+        except Exception as e:  # noqa: BLE001
+            out["errors"].append(f"rescue: {type(e).__name__}: {e}"[:300])
+    for n, (gist, keep, people, headline, hits) in enumerate(flagged):
+        if typed:
+            words, figures = rescued_words(gist, headline, typed[n])
+            keep2, people2 = keep + [w for w in words if w not in keep], people + [p for p in figures if p not in people]
+            rest = name_hits(gist, caps_tokens(keep2), frozenset(people2))
+            if not rest:
+                if gist not in survivors:
+                    survivors.append(gist)
+                    keeps[gist], peoples[gist] = keep2, people2
+                    report["rescued_by_rescue"] += 1
+                    out["rescued"].append({"gist": gist, "words": words + figures, "headline": headline})
+                continue
+            hits = rest
+        report["rejected_by_name_check"] += 1
+        rejected.append({"gist": gist, "reason": f"name:{hits[0]}"})
     # One check for the day with every survivor's kept words allowed; `make_context` redoes it for the approved ones only.
     verdicts = vet(survivors, safety_client, allow_caps=caps_tokens(n for g in survivors for n in keeps[g]),
                    allow_people=frozenset(n for g in survivors for n in peoples[g]))
