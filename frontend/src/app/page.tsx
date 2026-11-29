@@ -5,6 +5,7 @@ import { useShow, type ShowSetup, type ShowState } from "./useShow";
 import { REACTIONS, isPauseKey, keyInput, ratingFor, reactionKeyFor, type Room } from "./reactionKeys";
 import Waveform from "./Waveform";
 import TonightPanel from "./TonightPanel";
+import WriterPicker from "./WriterPicker";
 import styles from "./page.module.css";
 
 const VENUES = ["bar", "company_event", "showcase"];
@@ -194,6 +195,7 @@ export default function Home() {
           {select("venue", "Venue", VENUES)}
           {select("energy", "Energy", ENERGIES)}
           {select("age", "Age", AGES)}
+          <WriterPicker onChange={(writer) => set({ writer })} />
           <label className={styles.field}>
             <span>Operator</span>
             <input value={setup.operator} onChange={(e) => set({ operator: e.target.value })} required />
