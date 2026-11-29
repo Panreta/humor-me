@@ -2,6 +2,7 @@
 
 **Where it fits:** the writer's input, before the safety filter. Each bit gets one topic (and, in the first version, two facts about the robot), so the jokes have something to be about.
 **Used in:** `backend/app/material.py` and the `MATERIAL` setting, Exp 33 and Exp 34 in the [live decision notebook](../../notebooks/decisions-live.ipynb), decisions D-117 and D-118.
+**Everything the writer is told, and what is on today:** [What the joke writer is told](writer-context.md).
 
 ## The problem
 
