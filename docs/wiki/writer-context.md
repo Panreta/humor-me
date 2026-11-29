@@ -8,6 +8,8 @@
 | Part | State | Decided by |
 |---|---|---|
 | Prompt **gen-v5** (a connected bit: each line builds on the one before) | **on** | Exp 27, D-111 addendum |
+| Prompt **gen-v6** (gen-v5 plus the show's memory of its openers and subjects) | **off** (candidate; `PROMPT_ID=gen-v6`) | Exp 43, D-129: result pending |
+| **Distinct pick** (play the thread least like what the show already played) | **off** (`DISTINCT_PICK=1`) | Exp 43, D-129: result pending |
 | **Tonight's context** (market move, one typed line, approved headlines) | **on** when you approve summaries before the show | Exp 35, D-119 |
 | Public figures from approved headlines | on only when you approve one | D-120 |
 | **Material** (a topic plus two robot facts per bit) | **off** | Exp 33, D-117: not picked funnier |
@@ -30,6 +32,7 @@ The guess changes *when* a bit is written, not what the writer is told.
 **The details (user message), always:**
 - the room: venue and energy
 - the premises already told this show, so it picks a new one
+- with gen-v6 only: how the played bits opened (`openers_already_used`) and what they were about (`subjects_already_used`)
 
 **Added only when that part is on:**
 
@@ -114,6 +117,7 @@ Every logged bit carries a generator id built from these pieces: `gen-v5` + `+ma
 | gen-v3 | one call wrote all 3 threads of a bit | first live generator |
 | gen-v4 | one call per thread, 3 in parallel (D-110); the reply counts the 5 jokes, and a bad reply is asked for once more (D-111) | one bad reply lost the whole bit |
 | gen-v5 | each line must build on the one before (D-111) | gen-v4's lines didn't connect; won Exp 27 |
+| gen-v6 (candidate) | gen-v5 plus one sentence and two fields: tell the writer how earlier bits of this show opened and what they were about (D-129) | one live show opened 7 of 8 bits alike; Exp 43 pending |
 | + material, + topic | tried and kept off (D-117, D-118) | 88% of bits were about the robot's hardware |
 | + tonight | on (D-119, D-120) | gives bits something current to be about |
 
