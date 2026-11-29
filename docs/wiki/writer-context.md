@@ -47,7 +47,8 @@ The guess changes *when* a bit is written, not what the writer is told.
 A real request from Exp 38 (a tonight-half eval prompt). Writers A, B, C and S all got exactly this text; the stored requests match. B's and S's training rows use the same shape, so they were trained on what they are asked live.
 
 **Instructions (system message):**
-```
+
+```text
 You write material for a live stand-up show that one character performs out loud: a self-aware, slightly anxious robot. It is always the same robot; the mode is only the attitude it takes in this bit.
 
 Mode: neurotic: anxious and over-analytical: spirals about small things, rehearses worst cases.
@@ -64,7 +65,8 @@ The user message gives tonight's context as background: a market line and possib
 ```
 
 **Details (user message):**
-```
+
+```json
 {"venue": "bar", "energy": "high", "premises_already_told": [], "tonight": {"facts": [], "market": "The S&P 500 fell 0.5% on Nov 24."}}
 ```
 
@@ -75,7 +77,8 @@ What changes from bit to bit: the mode and its note, the venue and energy, the p
 The judges never see the writer's request: no mode, venue or audience. They get only the two bits' lines and judge funniness alone, the same as you.
 
 **AI judges (Claude Haiku 5.5 and Claude Opus 5.5), system message, the same for both:**
-```
+
+```text
 You judge stand-up material. You get two bits, A and B. Each is five lines performed in order by a self-aware, slightly anxious robot. Both were written by the same model for the same request, so they are close in quality.
 
 One person's taste decides which is funnier. Below are 60 pairs they ranked, with their pick. Learn their taste from them, then pick the funnier bit of the new pair the way they would. Judge funniness only.
