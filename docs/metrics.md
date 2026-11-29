@@ -1278,3 +1278,17 @@ python -m sim.name_check run --ranking <dir> --train <dir> --sessions <dir> --re
 python -m sim.name_check review --ranking <dir> --train <dir> --sessions <dir>
 ```
 `review` is the second check: 50 new threads, answers in `data/name_check/review2.json` (the first check's `review.json` is not touched). After it, run the first command again to write the answers into the record.
+
+## Repeated openers within a show (Exp 43)
+
+Does telling the writer what the show already used (gen-v6) plus playing the most different draft (distinct pick) stop a show repeating its openers? 10 simulated shows of 8 bits per arm, same modes and rooms, all written by humor-qwen3-B (D-129).
+
+| | Today (gen-v5, uniform pick) | Both changes (gen-v6 + distinct pick) | Bar |
+|---|---|---|---|
+| Bits 2 to 8 reusing an earlier opener, per show | 74% | 60% | at most 25%: not met |
+| Paired difference over 10 shows | | 14 points fewer, 95% range -1 to +29 | above 0: not met |
+| Theme repeats (Claude Haiku) | 45 of 70 | 38 of 69 | reported only |
+| Slowest 5% of bits / threads lost to time | 10.7 s / 0.8% | 11.2 s / 0.4% | within 12 s, at most 5%: met |
+
+**Outcome: not adopted.** Both stay as per-show toggles, off. "I was built..." opened 35 of 80 bits without the changes and 37 of 80 with them: the trained writer keeps its habit whatever the request says. Chart: `reports/figures/decision-plot/exp43-repeats.png`.
+

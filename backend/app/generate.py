@@ -56,6 +56,8 @@ Mode: {mode}: {mode_note}.
 """
 _STRUCTURE = """Write one thread of a bit: a premise angle and {jokes} jokes played in order (opener, tag, tag, tag, closer). The opener sets up the situation, each tag builds on it, and the closer calls back to a word or image from this thread's opener. Give the premise as one short sentence. The user message lists premises the room has already heard (premises_already_told): take a clearly different premise from every one of them."""
 _STRUCTURE_CONNECTED = """Write one bit of stand-up, not a list of jokes: one premise, and {jokes} lines played in order, each spoken right after the one before it. Line 1 sets up the premise and gets the first laugh. Each later line builds on the line right before it, so the order matters: a tag that adds a twist to the last punchline, then an escalation that pushes it further, then another twist. A line must not start a new topic or work as a standalone one-liner. The last line pays the bit off, with a callback to line 1 or to the premise. Give the premise as one short sentence. The user message lists premises the room has already heard (premises_already_told): take a clearly different premise from every one of them."""
+# gen-v6 (D-129, candidate until Exp 43): gen-v5's structure plus one sentence on the show's memory of how its bits opened.
+_SHOW_MEMORY = """ The user message also lists how earlier bits of this show opened (openers_already_used) and what they were about (subjects_already_used): open differently from every one of them, with different first words, and pick a subject none of them was about."""
 _TAIL = """
 
 Rules:
@@ -65,7 +67,9 @@ Rules:
 Reply with JSON only, exactly this shape: {{"premise": "the premise", "jokes": [opener, tag, tag, tag, closer]}} with {jokes} lines."""
 SYSTEM = _HEAD + _STRUCTURE + _TAIL
 SYSTEM_CONNECTED = _HEAD + _STRUCTURE_CONNECTED + _TAIL
-PROMPTS = {"gen-v4": SYSTEM, "gen-v5": SYSTEM_CONNECTED}
+SYSTEM_SHOW_MEMORY = _HEAD + _STRUCTURE_CONNECTED + _SHOW_MEMORY + _TAIL
+PROMPTS = {"gen-v4": SYSTEM, "gen-v5": SYSTEM_CONNECTED, "gen-v6": SYSTEM_SHOW_MEMORY}
+OPENER_CHARS = 120  # an opener longer than this is cut in the show memory
 # Appended to the system prompt when material is on (D-117); PROMPTS stay frozen, so this works with any prompt id.
 MATERIAL_PARAGRAPH = ("The user message gives this bit's topic and two facts about the robot's life. Build the bit on the "
                       "topic, seen the way this robot sees it; use a fact only where it makes a line funnier. Do not make "
@@ -160,6 +164,7 @@ class ThreadGenerator:
     not see each other, as independent samples of one prompt must not (D-110)."""
 
     material = None  # a subclass that skips __init__ (tests) runs without it
+    _played: list[list[str]] | None = None  # the lines of each thread the show played (D-129); a subclass that skips __init__ gets it on first use
     tonight = None  # a TonightContext (D-119), set by the server for a show with approved context; a subclass that skips __init__ runs without
 
     def __init__(self, client: llm.Client, *, budget_s: float = GENERATOR_TIMING[1], prompt_id: str | None = None,
@@ -174,6 +179,7 @@ class ThreadGenerator:
         self.budget_s = budget_s
         self._bits: dict[int, tuple[str, list[list[str]], list[str], list[str]] | Exception] = {}
         self._told: list[str] = list(told or [])  # premises already told: a later bit of a show starts with some
+        self._played = []
         self._spec: dict[tuple[int, str], tuple | Exception] = {}  # bits written on a guess, not yet adopted
         self._dead: set[tuple[int, str]] = set()  # guesses thrown away: a fetch that ends late writes nothing
         # The material each bit was written with, kept beside the bit (or the guess) so an adopted bit keeps its own.
@@ -224,12 +230,23 @@ class ThreadGenerator:
     def played_thread(self, bit: int, thread: int) -> None:
         got = self._bits.get(bit)
         if not isinstance(got, Exception) and got and thread < len(got[2]):
-            self._told.append(got[2][thread])
+            self.remember(got[2][thread], [joke[thread] for joke in got[1]])  # a guess reaches here only once adopted
             if self.material and (drawn := self._drawn.get(bit)):
                 self.material.played(bit, drawn)
                 self._spent[bit] = drawn
             if self.tonight:
                 self.tonight.played(bit)  # D-119: only a played bit spends its headline
+
+    def remember(self, premise: str, lines: list[str]) -> None:
+        """The show memory (D-129): a played thread's premise and lines. Also how a resumed offline show (Exp 43) restores it."""
+        self._told.append(premise)
+        if self._played is None:
+            self._played = []
+        self._played.append(list(lines))
+
+    def played_lines(self) -> list[list[str]]:
+        """The lines of every thread the show has played, in order: what the distinct pick compares a new thread with."""
+        return list(self._played or [])
 
     def material_row(self, bit: int) -> dict | None:
         """The `material` log row's fields for a bit whose thread was played, else None (no material, or a bank bit)."""
@@ -266,6 +283,9 @@ class ThreadGenerator:
         teens = TEENS_RULE if context["age"] not in safety.STANDARD_AGES else ""
         system = PROMPTS[self.prompt_id].format(mode=mode, mode_note=MODES[mode], jokes=JOKES, teens=teens)
         fields = {"venue": context["venue"], "energy": context["energy"], "premises_already_told": self._told}
+        if self.prompt_id == "gen-v6":  # D-129: the show's memory of its openers and subjects (gen-v4 and gen-v5 never see it)
+            fields["openers_already_used"] = [p[0][:OPENER_CHARS] for p in self._played or [] if p]
+            fields["subjects_already_used"] = list(self._told)
         if draw:
             fields["topic"] = draw["topic"]
             if self._topic_only():
@@ -416,10 +436,10 @@ def _show_material() -> "material_mod.ShowMaterial | None":
     return (material_mod.ShowMaterial(variant=v) if (v := material_mod.variant()) else None)
 
 
-def llm_stack(room: str, writer: str | None = None):
+def llm_stack(room: str, writer: str | None = None, prompt: str | None = None):
     """(generator, safety, fallback, bridge lines) for a show on the real model. Raises SafetyNotReady for a live
     room without the slur list. The deadlines keep a failing provider inside the bridge lines' cover."""
     safety.require_ready(room)
-    return (ThreadGenerator(writer_client(writer), material=_show_material()),
+    return (ThreadGenerator(writer_client(writer), material=_show_material(), prompt_id=prompt),
             LiveSafety(llm.from_env(FILTER_TIMING[0], role="safety_check", retries=FILTER_RETRIES, deadline_s=FILTER_TIMING[1])),
             BankGenerator(), list(BRIDGES))

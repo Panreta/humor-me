@@ -11,6 +11,7 @@ from typing import Protocol
 
 import numpy as np
 
+from app import distinct
 from app.cache import CachedBit, screen
 from app.log import SessionLog
 from app.predict import predict_mode
@@ -129,11 +130,14 @@ async def _render(tts, text: str, clock, timing: dict | None = None):
     return wav, clock.now() - asked
 
 
-def _pick_thread(batches, passing, selector) -> tuple[int, list[int]] | None:
+def _pick_thread(batches, passing, selector, played: list[list[str]] | None = None) -> tuple[int, list[int]] | None:
     """Candidate i of every joke belongs to thread i (the generator is prompted so), and a bit plays one thread, so
     the closer's callback matches the opener the room heard. Picks uniformly among the threads with the most passing
     jokes: every full thread when any passes, else the best partial ones. Returns the pick and the tied threads
-    (the pick's probability is 1 over their number); None when no candidate passed anywhere."""
+    (the pick's probability is 1 over their number); None when no candidate passed anywhere.
+    `played` (D-129, the distinct pick) is the lines of each bit already played this show; given, only the threads
+    that overlap it least stay in the tied set, so the selector is uniform over exact ties of that rule and the second
+    value is the set `_marginal` must use. It never trades a full thread for a partial one: it narrows the tie only."""
     live = [j for j, b in enumerate(batches) if b]
     if not live:
         return None
@@ -142,6 +146,9 @@ def _pick_thread(batches, passing, selector) -> tuple[int, list[int]] | None:
     tied = [t for t in range(n) if score[t] == max(score, default=0) > 0]
     if not tied:
         return None
+    if played is not None:
+        scores = {t: distinct.overlap([batches[j].texts[t] for j in live], played) for t in tied}
+        tied = [t for t in tied if scores[t] == min(scores.values())]
     k, _ = selector.pick([batches[live[0]].texts[t] for t in tied])
     return tied[k], tied
 
@@ -182,7 +189,8 @@ class _Deferred:
 
 
 async def _prepare(bit, mode, context, *, generator, fallback, safety, selector, tts, clock, log, jokes_per_bit, spawn,
-                   gate: list[asyncio.Task] = (), speculative: bool = False, on_pick=None, progress: dict | None = None):
+                   gate: list[asyncio.Task] = (), speculative: bool = False, on_pick=None, progress: dict | None = None,
+                   pick_rule: str = distinct.UNIFORM):
     """Everything a bit needs before its first line: candidates, the safety verdicts and the first render.
     `speculative` (D-115) prepares the bit for a guessed mode: the generator keeps it apart (`generate_speculative`),
     and the thread picked is handed to `on_pick` instead of being told to the generator, so a wrong guess leaves no
@@ -217,7 +225,9 @@ async def _prepare(bit, mode, context, *, generator, fallback, safety, selector,
             reasons[joke] = "every candidate rejected"
     judged_at = clock.now()
     progress["stage"] = "rendering"
-    picked = _pick_thread(batches, passing, selector)
+    # D-129: a generator that does not remember what it played gives the distinct pick nothing to compare with, so it stays uniform
+    played = (getattr(generator, "played_lines", lambda: [])() if pick_rule == distinct.DISTINCT else None)
+    picked = _pick_thread(batches, passing, selector, played)
     if picked and (told := on_pick or getattr(generator, "played_thread", None)):
         told(bit, picked[0])  # so the next bit is not told a premise the room never heard
     plans: list[_Plan] = []
@@ -512,10 +522,14 @@ async def run_show(director, room: str, context: dict, *, generator: Generator, 
                    audio: dict | None = None, n_bits: int = 8, jokes_per_bit: int = 5, config=REACTION,
                    fallback: Generator | None = None, bridge_lines: list[str] | None = None,
                    cached: dict[str, list[CachedBit]] | None = None, pauses: Pauses | None = None,
-                   cache_info=None, bridge_seed: int | None = None, predict: bool = PREDICT_NEXT_BIT) -> None:
+                   cache_info=None, bridge_seed: int | None = None, predict: bool = PREDICT_NEXT_BIT,
+                   pick_rule: str | None = None) -> None:
     """One show. `director` is an EpsilonSoft over LinUCB, already warm: the caller replays the career into it
     (app.director.load_director) so this loop never decides which rooms count."""
     modes = AudienceEnv().modes
+    pick_rule = distinct.pick_rule() if pick_rule is None else pick_rule  # D-129: logged in show_start; off unless DISTINCT_PICK=1
+    if pick_rule == distinct.DISTINCT and not hasattr(generator, "played_lines"):
+        pick_rule = distinct.UNIFORM  # nothing to compare with, so the pick is uniform: log what actually ran
     pauses = Pauses() if pauses is None else pauses  # the server's handler writes the rows and updates this; a headless show never pauses
     inner = director.inner
     tasks: set[asyncio.Task] = set()  # the live ones, so an abort can cancel them and a long show does not keep every render
@@ -546,7 +560,7 @@ async def run_show(director, room: str, context: dict, *, generator: Generator, 
               policy={"name": "linucb", "epsilon": director.eps, "alpha": inner.alpha, "prior": "uniform",
                       "seed": explore_seed},
               generator_id=generator.generator_id, selector_id=selector.selector_id, git_sha=git_sha,
-              operator=operator, audio=audio or {"consent": False, "path": None})
+              pick_rule=pick_rule, operator=operator, audio=audio or {"consent": False, "path": None})
     if (summary := getattr(generator, "tonight_summary", None)) and (tonight := summary()):
         log.write("tonight", **tonight)  # D-119: what the operator approved, and where it came from
     if bridge_lines or cache_report:  # invariant 6: what the show could play, what the rule dropped, the filler order
@@ -573,7 +587,7 @@ async def run_show(director, room: str, context: dict, *, generator: Generator, 
             return spawn(_prepare(bit, modes[action], context, generator=kw.pop("generator", generator),
                                   fallback=kw.pop("fallback", fallback), safety=safety,
                                   selector=kw.pop("selector", selector), tts=tts, clock=clock, log=kw.pop("log", log),
-                                  jokes_per_bit=jokes_per_bit, spawn=spawn, **kw))
+                                  jokes_per_bit=jokes_per_bit, spawn=spawn, pick_rule=pick_rule, **kw))
 
         for bit in range(n_bits):
             obs = {"t": bit, "n_bits": n_bits, "context": Context(**context), "last_mode": last_action,

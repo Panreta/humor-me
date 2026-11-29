@@ -22,6 +22,9 @@ export type ShowSetup = {
   consent: boolean;
   // The joke writer the operator picked (D-127); left out when the backend offers no choice.
   writer?: string;
+  // The writer version and the distinct pick (D-129); left out when the backend offers no choice.
+  prompt?: string;
+  distinct?: boolean;
   // What the operator approved on the pre-show panel (D-119); left out when nothing was approved.
   tonight?: { facts: string[]; market: string | null; gists: string[] };
 };
@@ -130,6 +133,8 @@ export function useShow() {
             operator: setup.operator.trim(),
             consent: setup.consent,
             ...(setup.writer ? { writer: setup.writer } : {}),
+            ...(setup.prompt ? { prompt: setup.prompt } : {}),
+            ...(setup.distinct !== undefined ? { distinct: setup.distinct } : {}),
             ...(setup.tonight ? { tonight: setup.tonight } : {}),
           }),
         );

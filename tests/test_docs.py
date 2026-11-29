@@ -30,7 +30,8 @@ def test_decision_logs_share_ids():
     detail_ids = re.findall(r'^## <a id="d-(\d+)"></a>D-(\d+) · ', detail, re.M)
     assert all(a == b for a, b in detail_ids), "anchor and heading IDs differ"
     ids = [int(a) for a, _ in detail_ids]
-    assert ids == list(range(1, len(ids) + 1)), "detail IDs must run D-01, D-02, ... in file order"
+    # strictly increasing, not contiguous: a branch may skip an ID that is taken by a PR not merged yet (D-128 in #97)
+    assert ids == sorted(set(ids)) and ids[0] == 1, "detail IDs must run in increasing file order from D-01, never renumbered"
     assert len(re.findall(r"^## ", detail, re.M)) == len(ids), "a detail heading has no D-xx ID"
     # an entry is a line that starts with its ID (table row, list item or heading), so the format stays the reader's choice
     plain_ids = [int(i) for i in re.findall(r"^(?:\||[-*]|#+)\s*\[?D-(\d+)\b", plain, re.M)]

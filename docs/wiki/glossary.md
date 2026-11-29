@@ -33,6 +33,8 @@ laughs. A crowd-work exchange (banter with the audience) counts as its own bit.
 | **Act-out** | Performing a character or moment instead of describing it | |
 | **Bit** | Smallest stretch of material that works on its own without earlier setup; one premise (decisions-detail.md 2026-10-21) | Sim: 5 jokes; Bargatze: median 4 laughs |
 | **Callback** | A later bit (≥ 2 bits on) that returns to an earlier bit's image | Planted early, pays off late |
+| **Show memory** | What the writer is told about the bits already played this show: how they opened and what they were about. Prompt gen-v6 only (D-129, [writer context](writer-context.md)) | `openers_already_used`, `subjects_already_used` |
+| **Distinct pick** | Choosing, among the threads tied on passing jokes, the one that overlaps least with the bits already played; ties stay random. Off unless `DISTINCT_PICK=1` (D-129) | `pick_rule: distinct-v1` in the log |
 | **Hook** | The memorable image or phrase in a bit that a callback can return to | Stored paraphrased, never quoted |
 | **Crowd work / banter** | Talking with the audience; its own bit type | Roasts aimed at the bot: concede and escalate (invariant 4) |
 | **Laugh level** | 0 none · 1 chuckle · 2 laugh · 3 big laugh/applause | Transcript labels, sim, live detector |
