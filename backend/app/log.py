@@ -45,7 +45,8 @@ CHOICES = {
     ("show_end", "status"): ("finished", "aborted"),
 }
 # Optional fields: checked only when present, so a log written before they existed stays valid.
-OPTIONAL_CHOICES = {("bridge", "kind"): ("filler", "cached")}
+# show_start.pick_rule (D-129): which rule chose each bit's thread; absent in a log written before it, which is "uniform".
+OPTIONAL_CHOICES = {("bridge", "kind"): ("filler", "cached"), ("show_start", "pick_rule"): ("uniform", "distinct-v1")}
 # Optional numbers of a `prep` row (null when the voice cannot split the render into queue and synthesis)
 PREP_OPTIONAL = ("bank_s", "other_s", "render_queue_s", "render_s")
 PREP_DURATIONS = ("generate_s", "safety_s", "render_wait_s", *PREP_OPTIONAL)
