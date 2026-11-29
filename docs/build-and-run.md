@@ -1,7 +1,7 @@
 # Build and run
 
 How to set up the project and run a show, simulated or live. The short version is in the
-[README](../README.md#running-things-phase-by-phase).
+[README](../README.md#run-a-show).
 
 ## 0. Setup
 

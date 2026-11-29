@@ -136,9 +136,9 @@ cd ..
 cd frontend && npm install && cd ..
 ```
 
-## Running things, phase by phase
+## Running things
 
-### Phase A: build the transcript dataset (pipeline)
+### Build the transcript dataset (paused)
 
 Run from the repo root with the tooling env. Each stage reads the previous stage's output.
 
@@ -157,7 +157,7 @@ Tests (synthetic data only, never reads the corpus): `.venv/Scripts/python -m py
 Rerun from scratch at any time: delete `data/interim/` and `data/processed/`, then run
 steps 2 → 3. Everything there is regenerated; `data/raw/` and the two YAML files are inputs.
 
-### Phase B: RL in simulation
+### Run the simulation experiments
 
 The simulated audience and the director policies live in `sim/` ([README](sim/README.md)). Every experiment is a
 cached `run()` function; the decision notebooks re-run them all and check each claim:
@@ -167,7 +167,7 @@ cached `run()` function; the decision notebooks re-run them all and check each c
 .venv/Scripts/python -m sim.evaluate_policies     # e.g. compare every director across a 300-show career
 ```
 
-### Phase C: run a show
+### Run a show
 
 ```sh
 OLLAMA_NUM_PARALLEL=3 OLLAMA_CONTEXT_LENGTH=8192 ollama serve                    # terminal 1 (quit the tray app first)
