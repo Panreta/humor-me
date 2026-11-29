@@ -34,33 +34,71 @@ never as text the model imitates.
 ```mermaid
 %%{init: {"theme": "default"}}%%
 flowchart LR
-    RAW[/"data/raw PDFs<br/>(you download)"/] --> PIPE["pipeline/<br/>S0 ingest → S2 markers → … S6"]
-    CFG[("data/markers.yaml<br/>data/body_overrides.yaml")] --> PIPE
-    PIPE --> PROC[/"data/processed<br/>beats · bits · sets"/]
-    PROC --> RM["laugh predictor<br/>(reward model)"]
-    PROC --> SIM["simulated audience<br/>+ RL planner"]
-    RM --> BE["backend/<br/>show loop"]
-    SIM --> BE
-    BE -->|websocket| FE["frontend/<br/>waveform + operator panel"]
-    FE -->|operator events| BE
-    LLM(["LLM provider"]) --> BE
-    PROBE["scripts/latency_probe.py"] -. picks .-> LLM
+    subgraph BROWSER["Browser"]
+        UI["Operator screen<br/>setup, reaction keys,<br/>waveform, consent + mic"]
+    end
 
-    classDef data fill:#fff4c2,stroke:#b8860b,color:#000
-    classDef infra fill:#d6e9fb,stroke:#1565c0,color:#000
-    classDef model fill:#e8dcf8,stroke:#6a1b9a,color:#000
-    classDef rl fill:#d4f4dd,stroke:#2e7d32,color:#000
+    subgraph LAPTOP["Laptop backend"]
+        LOOP["Show loop"]
+        DIR["Director<br/>LinUCB picks a mode"]
+        WRITE["Writer<br/>3 threads per bit"]
+        SAFE["Safety filter"]
+        TTS["Voice (Kokoro)"]
+        LOGS[("Logs + room audio")]
+    end
+
+    subgraph MODELS["Models"]
+        OLLAMA["Trained writer<br/>(Ollama, local GPU)"]
+        HAIKU["Claude Haiku<br/>safety check"]
+    end
+
+    subgraph OFFLINE["Offline"]
+        SIM["Simulated audience<br/>+ experiments"]
+        TRAIN["SFT then DPO<br/>(Explorer HPC)"]
+    end
+
+    DETECT["Laugh detector<br/>(future work)"]
+
+    UI <-->|"websocket"| LOOP
+    LOOP -->|"keys = reward"| DIR
+    DIR -->|"mode"| WRITE
+    WRITE <--> OLLAMA
+    WRITE --> SAFE
+    SAFE <--> HAIKU
+    SAFE -->|"safe bit"| LOOP
+    LOOP --> TTS
+    LOOP --> LOGS
+    LOGS -->|"relearn each show"| DIR
+    SIM -.->|"chose LinUCB"| DIR
+    TRAIN -->|"model"| OLLAMA
+    LOGS -.-> DETECT
+    DETECT -.->|"reward"| DIR
+
     classDef ui fill:#fbdce8,stroke:#ad1457,color:#000
-    class RAW,CFG,PROC data
-    class PIPE,BE,PROBE infra
-    class RM,LLM model
-    class SIM rl
-    class FE ui
+    classDef rl fill:#d4f4dd,stroke:#2e7d32,color:#000
+    classDef model fill:#e8dcf8,stroke:#6a1b9a,color:#000
+    classDef infra fill:#d6e9fb,stroke:#1565c0,color:#000
+    classDef data fill:#fff4c2,stroke:#b8860b,color:#000
+    classDef api fill:#ffe0c2,stroke:#e65100,color:#000
+    classDef future fill:#f5f5f5,stroke:#757575,color:#000,stroke-dasharray: 5 5
+    class UI ui
+    class DIR,SIM rl
+    class WRITE,OLLAMA,TRAIN model
+    class LOOP,SAFE,TTS infra
+    class LOGS data
+    class HAIKU api
+    class DETECT future
+    style BROWSER fill:#fffafc,stroke:#ad1457
+    style LAPTOP fill:#f7fbff,stroke:#1565c0
+    style MODELS fill:#fbf8ff,stroke:#6a1b9a
+    style OFFLINE fill:#f8fff9,stroke:#2e7d32
 ```
 
-Build order: **setup → pipeline (offline data) → RL training in sim → backend + frontend
-(live)**. The backend and frontend can be developed in parallel with the pipeline; they only
-need pipeline outputs once the planner and reward model exist.
+Source: [architecture.mmd](docs/figures/architecture.mmd). Picture: [architecture.png](docs/figures/architecture.png).
+
+Build order: **setup → offline data (rJokes labels, simulated audience) → director and writer
+experiments → backend + frontend (live)**. The backend and frontend can be built in parallel
+with the offline work. The dashed boxes are future work.
 
 ## Setup
 
