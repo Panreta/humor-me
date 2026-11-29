@@ -121,10 +121,10 @@ backend/.venv/Scripts/python scripts/latency_probe.py --runs 5
 
 # Local writers (once): create the trained ones in Ollama, then serve with the context the show expects (D-127)
 (cd data/dpo/train/gguf && ollama create humor-qwen3-B -f Modelfile.B && ollama create humor-qwen3-C -f Modelfile.C)
-OLLAMA_CONTEXT_LENGTH=8192 ollama serve
+OLLAMA_NUM_PARALLEL=3 OLLAMA_CONTEXT_LENGTH=8192 ollama serve   # not the tray app: it loads at 32k context and the writer no longer fits the GPU
 
 # Backend: http://localhost:8000/health, websocket at /ws
-cd backend && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
+cd backend && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000 --env-file .env   # without it: no keys, no tonight panel, bank jokes only
 
 # Frontend (second terminal): http://localhost:3000
 cd frontend && npm run dev
