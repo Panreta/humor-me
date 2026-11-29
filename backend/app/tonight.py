@@ -318,14 +318,14 @@ def name_check(gist: str, allow: frozenset = frozenset(), people: frozenset = fr
 
 RESCUE_VERSION = "rescue-v1"
 RESCUE_TYPES = ("person", "org", "product", "place", "event", "nationality", "other")
-RESCUE_ALLOWED = frozenset({"org", "product", "place", "event"})  # a person goes through `kept_person` only
+RESCUE_ALLOWED = frozenset({"org", "product", "place", "event"})  # never a person: names of people come in only by D-120
 RESCUE_SYSTEM = """You sort capitalized words from news gists for a stand-up robot's background. You get numbered items, each with the source headline, a gist and the capitalized words in the gist that need a type. For every word give its type:
 
-person: a human's name, first or last, a public figure or not. org: a company, agency, institution, team or other organisation ("EPA", "Deloitte"). product: a named product or part of one ("Edge", "Switch", "Dynamics"). place: a named place that is not a person's name. event: a named event, festival, season or series ("Rock the South", "Week 10"). nationality: what people from a country are called, or anything about a group of people ("Israeli"). other: anything else, or anything you are unsure of.
+person: a human's name, first or last, a public figure or not. org: a company, agency, institution, team or other organisation ("NASA", "Unilever"). product: a named product or part of one ("Kindle", "Outlook", "Pixel"). place: a named place that is not a person's name. event: a named event, festival, season or series ("Coachella", "Round 3"). nationality: what people from a country are called, or anything about a group of people ("Canadian"). other: anything else, or anything you are unsure of.
 
-Judge the word as it is used in that gist. A word that is part of a person's name is a person, even inside something that looks like an organisation ("Saint Paul"). When unsure, answer other.
+Judge the word as it is used in that gist. A word that is part of a person's name is a person, even inside something that looks like an organisation ("Saint Louis"). When unsure, answer other.
 
-Reply with JSON only: {"items": [{"id": 0, "words": [{"word": "Edge", "type": "product"}]}, ...]} with one entry per id and one per word."""
+Reply with JSON only: {"items": [{"id": 0, "words": [{"word": "Kindle", "type": "product"}]}, ...]} with one entry per id and one per word."""
 RESCUE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"],
                  "properties": {"items": {"type": "array", "items": {
                      "type": "object", "additionalProperties": False, "required": ["id", "words"],
@@ -367,17 +367,15 @@ def rescue_types(flagged: list[tuple[str, str, list[str]]], client) -> list[dict
 def rescued_words(gist: str, headline: str, types: dict[str, str]) -> tuple[list[str], list[str]]:
     """(words to allow, public figures) for one gist from Haiku's types. A word is allowed only when typed org, product, place
     or event; written verbatim in both the headline and the gist (so an invented one cannot get in); not a first name; not a
-    nationality; and the story is not death, disaster, crime or war. A word typed person counts only through `kept_person`
-    (D-120), unchanged. Anything else stays flagged. Judgment call, not measured."""
+    nationality; and the story is not death, disaster, crime or war. A word typed person is never rescued: a person's name
+    reaches a gist only through the condense keep list and `kept_person` (D-120). Anything else stays flagged. Judgment
+    call, not measured. `people` stays empty; it is kept in the return so callers need no change."""
     dark = DARK.search(headline.lower()) or DARK.search(gist.lower())
     allow, people = [], []
     for word, kind in types.items():
         base = word.removesuffix("'s").removesuffix("\u2019s")
         found = rf"(?<![A-Za-z]){re.escape(word)}(?![A-Za-z])"
-        if kind == "person":
-            if person := kept_person(word, "person", gist, headline, "none"):
-                people.append(person)
-        elif (kind in RESCUE_ALLOWED and not dark and re.search(found, headline) and re.search(found, gist)
+        if (kind in RESCUE_ALLOWED and not dark and re.search(found, headline) and re.search(found, gist)
               and base.lower() not in safety.FIRST_NAMES and base not in DEMONYM_WORDS and not DEMONYM.search(base)):
             allow.append(word)
     return allow, people

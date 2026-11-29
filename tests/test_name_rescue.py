@@ -155,9 +155,9 @@ def test_a_dark_story_is_never_rescued():
         assert out["gists"] == [], (headline, gist)
 
 
-def test_a_person_type_goes_only_through_kept_person():
-    ok = tonight.rescued_words("Quillon Marsh signs a deal.", "Quillon Marsh signs a deal", {"Marsh": "person"})
-    assert ok == ([], ["Marsh"])  # D-120's rule: in both texts, not dark, a real-looking name
+def test_a_person_type_is_never_rescued():
+    # A lone surname would pass D-120's kept_person, so the rescue takes no person at all (review, D-128)
+    assert tonight.rescued_words("Quillon Marsh signs a deal.", "Quillon Marsh signs a deal", {"Marsh": "person"}) == ([], [])
     assert tonight.rescued_words("Marsh signs a deal.", "A deal is signed", {"Marsh": "person"}) == ([], [])  # not in headline
     assert tonight.rescued_words("Marsh is charged.", "Marsh is charged", {"Marsh": "person"}) == ([], [])  # dark
     assert tonight.rescued_words("Taylor signs a deal.", "Taylor signs a deal", {"Taylor": "person"}) == ([], [])  # first name
