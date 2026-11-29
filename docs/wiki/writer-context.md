@@ -13,7 +13,7 @@
 | **Material** (a topic plus two robot facts per bit) | **off** | Exp 33, D-117: not picked funnier |
 | **Topic only** (a topic per bit, no facts) | **off** | Exp 34, D-118: still too many hardware bits |
 | Next-bit guess (written while jokes 4 and 5 play) | on | D-115 |
-| Writer model | `bonsai-2:4b`; `humor-qwen3-B` is the candidate | D-107, D-124, Exp 38 |
+| Writer model | you pick per show: `humor-qwen3-B` (default), `qwen3:4b-instruct` (untrained), `humor-qwen3-C` | D-127 |
 
 The guess changes *when* a bit is written, not what the writer is told.
 
@@ -105,7 +105,7 @@ Reply with JSON only: {"funnier": "A"} or {"funnier": "B"}.
 
 ## How to tell which version wrote a bit
 
-Every logged bit carries a generator id built from these pieces: `gen-v5` + `+mat-v1` (material) or `+mat-topic-v1` (topic only) + `+tonight-v1` + `+people-v1`, then the model. Today's shows log `gen-v5+tonight-v1:bonsai-2:4b`, plus `+people-v1` on a night with an approved public figure.
+Every logged bit carries a generator id built from these pieces: `gen-v5` + `+mat-v1` (material) or `+mat-topic-v1` (topic only) + `+tonight-v1` + `+people-v1`, then the model. Today's shows log `gen-v5+tonight-v1:humor-qwen3-B`, plus `+people-v1` on a night with an approved public figure.
 
 ## How it got here
 
