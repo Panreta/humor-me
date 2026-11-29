@@ -166,6 +166,9 @@ def test_a_show_logs_its_pick_rule_and_off_logs_uniform_and_changes_nothing_else
     probs = lambda rows: [r["pick_prob"] for r in rows if r["event"] == "joke_played"]  # noqa: E731
     assert probs(off) and all(0 < p <= 1 for p in probs(off) + probs(on))
     assert len({thread_of(r["text"]) for r in on if r["event"] == "joke_played" and r["bit"] == 0}) == 1
+    # A generator with no show memory cannot be picked by distinctness, so the log must say uniform (what ran), not distinct
+    plain, _ = show(tmp_path, Gen(threads=3), Filter(), n_bits=2, seed=3, pick_rule=distinct.DISTINCT)
+    assert start(plain)["pick_rule"] == "uniform"
 
 
 def test_the_env_switch_is_off_unless_asked_and_an_old_log_without_pick_rule_is_still_readable(tmp_path):

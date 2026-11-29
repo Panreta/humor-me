@@ -528,6 +528,8 @@ async def run_show(director, room: str, context: dict, *, generator: Generator, 
     (app.director.load_director) so this loop never decides which rooms count."""
     modes = AudienceEnv().modes
     pick_rule = distinct.pick_rule() if pick_rule is None else pick_rule  # D-129: logged in show_start; off unless DISTINCT_PICK=1
+    if pick_rule == distinct.DISTINCT and not hasattr(generator, "played_lines"):
+        pick_rule = distinct.UNIFORM  # nothing to compare with, so the pick is uniform: log what actually ran
     pauses = Pauses() if pauses is None else pauses  # the server's handler writes the rows and updates this; a headless show never pauses
     inner = director.inner
     tasks: set[asyncio.Task] = set()  # the live ones, so an abort can cancel them and a long show does not keep every render
