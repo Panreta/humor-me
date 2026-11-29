@@ -104,6 +104,9 @@ def parse(frame: dict) -> dict:
         consent = msg.get("consent", False)
         if not isinstance(consent, bool):
             raise ProtocolError("consent must be true or false")
+        writer = msg.get("writer")
+        if writer is not None and not (isinstance(writer, str) and 0 < len(writer) <= 64):
+            raise ProtocolError("writer must be a non-empty string of at most 64 characters")
         return {"type": kind, "context": {f: context[f] for f in ("venue", "energy", "age")}, "room": msg["room"],
                 "operator": operator, "consent": consent,
                 **({} if (tonight := parse_tonight(msg.get("tonight"))) is None else {"tonight": tonight})}
