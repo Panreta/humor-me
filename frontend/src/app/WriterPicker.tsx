@@ -62,7 +62,7 @@ export default function WriterPicker({ onChange }: { onChange: (choice: WriterCh
   return (
     <>
       <label className={styles.field}>
-        <span>Writer</span>
+        <span>Joke writer</span>
         <select value={value} onChange={(e) => pick(e.target.value)}>
           {!value && <option value="" disabled />}
           {data.writers.map((w) => (
@@ -76,7 +76,7 @@ export default function WriterPicker({ onChange }: { onChange: (choice: WriterCh
       {data.prompts && (
         <>
           <label className={styles.field}>
-            <span>Writer version</span>
+            <span>Writing style</span>
             <select
               value={prompt}
               onChange={(e) => {
@@ -100,12 +100,12 @@ export default function WriterPicker({ onChange }: { onChange: (choice: WriterCh
                 send({ distinct: e.target.checked });
               }}
             />
-            Pick the most different thread (D-129)
+            Avoid sounding repetitive
           </label>
-          <p className={styles.hint}>Of the 3 drafts per bit, plays the one least like what this show already said (Exp 43: little effect with B, whose drafts usually open alike).</p>
+          <p className={styles.help}>The robot writes a few versions of each joke and plays the one least like what it already said.</p>
         </>
       )}
-      {!value && <p className={styles.hint}>No writer installed: run ollama create humor-qwen3-B -f Modelfile.B in data/dpo/train/gguf</p>}
+      {!value && <p className={styles.help}>No joke writer installed. In data/dpo/train/gguf, run: ollama create humor-qwen3-B -f Modelfile.B</p>}
     </>
   );
 }
