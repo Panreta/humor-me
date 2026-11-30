@@ -258,11 +258,11 @@ export default function Home() {
               className={styles.text}
               value={setup.operator}
               onChange={(e) => set({ operator: e.target.value })}
-              placeholder="e.g. Sam"
+              placeholder="e.g. Jane Doe"
               aria-label="Your name"
               required
             />
-            <p className={styles.help}>Saved with the show so we know who ran it.</p>
+            <p className={styles.help}>The comic or producer running this show. Saved with the show so we know who ran it.</p>
             <label className={styles.consent}>
               <input type="checkbox" checked={setup.consent} onChange={(e) => set({ consent: e.target.checked })} />
               Record the audience&apos;s sound. Tick only if they were told and said yes.
