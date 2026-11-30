@@ -8,19 +8,23 @@ import TonightPanel from "./TonightPanel";
 import WriterPicker from "./WriterPicker";
 import styles from "./page.module.css";
 
-const VENUES = ["bar", "company_event", "showcase"];
-const ENERGIES = ["low", "normal", "high"];
-const AGES = ["teens", "young_adults", "mixed"];
+// [value the backend expects, what a first-time operator reads]
+const VENUES: [string, string][] = [["bar", "Bar"], ["company_event", "Work event"], ["showcase", "Comedy showcase"]];
+const ENERGIES: [string, string][] = [["low", "Quiet"], ["normal", "Normal"], ["high", "Lively"]];
+const AGES: [string, string][] = [["teens", "Teens"], ["young_adults", "Young adults"], ["mixed", "Mixed ages"]];
+
+const ROOMS: { value: Room; title: string; body: string }[] = [
+  { value: "sim", title: "Practice", body: "A pretend audience laughs on its own. Nothing to press. Best for a first try." },
+  { value: "live", title: "Real audience", body: "People are watching. After each joke you press a key for how they reacted." },
+];
 
 const STATUS: Record<ShowState, string> = {
-  idle: "Ready when you are.",
-  connecting: "Warming up the voice. The first show can take a little while.",
+  idle: "",
+  connecting: "Getting the robot ready. The first show can take a minute.",
   speaking: "",
-  done: "That's the set.",
-  error: "Can't reach the backend on localhost:8000. Is it running?",
+  done: "That's the show!",
+  error: "Can't reach the show server. Start the backend (see the README), then try again.",
 };
-
-const label = (value: string) => value.replace(/_/g, " ");
 
 export default function Home() {
   const {
@@ -89,27 +93,41 @@ export default function Home() {
 
   const set = (patch: Partial<ShowSetup>) => setSetup((s) => ({ ...s, ...patch }));
 
-  const select = (name: "venue" | "energy" | "age", text: string, options: string[]) => (
-    <label className={styles.field}>
-      <span>{text}</span>
-      <select value={setup[name]} onChange={(e) => set({ [name]: e.target.value })}>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {label(o)}
-          </option>
+  // A row of buttons rather than a dropdown, so every option is visible at once.
+  const choice = (name: "venue" | "energy" | "age", text: string, options: [string, string][]) => (
+    <fieldset className={styles.choice}>
+      <legend>{text}</legend>
+      <div className={styles.chips}>
+        {options.map(([value, shown]) => (
+          <label key={value} className={setup[name] === value ? styles.chipOn : styles.chip}>
+            <input type="radio" name={name} checked={setup[name] === value} onChange={() => set({ [name]: value })} />
+            {shown}
+          </label>
         ))}
-      </select>
-    </label>
+      </div>
+    </fieldset>
   );
 
+  const ratingUp = rating === "ask" || rating === "saving";
+  const showing = busy || ratingUp;
+  const status = state === "done" && endStatus === "aborted" ? "The show ended early." : STATUS[state];
+
   return (
-    <main className={styles.stage}>
-      <div className={styles.wave} aria-hidden="true">
+    <main className={showing ? styles.stage : styles.setupStage}>
+      {!showing && (
+        <header className={styles.header}>
+          <h1>humor-me</h1>
+          <p>A robot comedian that listens to the room. Pick a few settings, press Start, and it performs.</p>
+        </header>
+      )}
+      <div className={showing ? styles.wave : styles.waveSmall} aria-hidden="true">
         <Waveform analyser={analyser} />
       </div>
-      <p className={styles.line} aria-live="polite">
-        {state === "speaking" ? line : state === "done" && endStatus === "aborted" ? "The show ended early." : STATUS[state]}
-      </p>
+      {(state === "speaking" || status) && (
+        <p className={styles.line} aria-live="polite">
+          {state === "speaking" ? line : status}
+        </p>
+      )}
       {notice && (
         <p className={styles.notice} role="alert">
           {notice}
@@ -118,24 +136,17 @@ export default function Home() {
 
       {busy ? (
         <section className={styles.panel} aria-label="Reactions">
-          <div className={styles.controls}>
-            <p className={canReact ? styles.windowOpen : styles.windowIdle} role="status">
-              {paused ? "Paused" : room === "sim" ? "Simulated room" : canReact ? "React now" : "Waiting for the line to finish"}
-            </p>
-            {/* Never takes focus, like the reaction buttons, so Space can't press it. */}
-            <button
-              type="button"
-              tabIndex={-1}
-              className={styles.start}
-              aria-pressed={paused}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={togglePause}
-            >
-              {paused ? "Resume (P)" : "Pause (P)"}
-            </button>
-          </div>
+          <p className={canReact ? styles.windowOpen : styles.windowIdle} role="status">
+            {paused
+              ? "Paused. Press P or Resume to carry on."
+              : room === "sim"
+                ? "Practice show: the pretend audience reacts by itself. Just watch."
+                : canReact
+                  ? "Now! How did the room react? Press one key."
+                  : "Listen. Wait for the joke to finish."}
+          </p>
           <div className={styles.buttons}>
-            {REACTIONS.map(({ key, hint, meaning }) => {
+            {REACTIONS.map(({ key, hint, name, meaning }) => {
               const lit = room === "live" ? pressed === key : flash === key;
               return (
                 <button
@@ -147,16 +158,28 @@ export default function Home() {
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => react(key)}
                 >
-                  <span className={styles.hint}>{hint}</span>
+                  <span className={styles.reactionName}>{name}</span>
+                  <kbd className={styles.key}>{hint}</kbd>
                   <span className={styles.meaning}>{meaning}</span>
                 </button>
               );
             })}
           </div>
+          {/* Never takes focus, like the reaction buttons, so Space can't press it. */}
+          <button
+            type="button"
+            tabIndex={-1}
+            className={styles.secondary}
+            aria-pressed={paused}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={togglePause}
+          >
+            {paused ? "Resume (P)" : "Pause (P)"}
+          </button>
         </section>
-      ) : rating === "ask" || rating === "saving" ? (
+      ) : ratingUp ? (
         <section className={styles.panel} aria-label="Rating">
-          <p className={styles.confirm}>How did the room rate the set?</p>
+          <h2 className={styles.question}>How much did the audience enjoy the show?</h2>
           <div className={styles.row}>
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -170,53 +193,93 @@ export default function Home() {
                 {n}
               </button>
             ))}
-            <button type="button" className={styles.start} disabled={rating === "saving"} onClick={() => rate(null)}>
-              Skip
-            </button>
           </div>
+          <p className={styles.scale}>
+            <span>1 = not at all</span>
+            <span>5 = loved it</span>
+          </p>
+          <button type="button" className={styles.secondary} disabled={rating === "saving"} onClick={() => rate(null)}>
+            Skip
+          </button>
         </section>
       ) : confirming ? (
-        <section className={styles.panel} role="alertdialog" aria-label="Confirm live show">
-          <p className={styles.confirm}>
-            This is a live show. Every key you press (W, K, Space, D) is recorded as the room&apos;s reaction and becomes
-            training data. Press only what the room actually did.
-          </p>
+        <section className={styles.dialog} role="alertdialog" aria-label="Confirm real audience">
+          <h2 className={styles.question}>Before you start a real show</h2>
+          <ul>
+            <li>
+              After each joke, press one key for what the room did: <kbd>W</kbd> big laugh, <kbd>K</kbd> laugh,{" "}
+              <kbd>Space</kbd> chuckle, <kbd>D</kbd> silence.
+            </li>
+            <li>Every press is saved and teaches the robot, so press only what really happened.</li>
+            <li>
+              <kbd>P</kbd> pauses the show.
+            </li>
+          </ul>
           <div className={styles.row}>
-            <button type="button" className={styles.start} onClick={launch} autoFocus>
-              Confirm and start
-            </button>
-            <button type="button" className={styles.start} onClick={() => setConfirming(false)}>
+            <button type="button" className={styles.secondary} onClick={() => setConfirming(false)}>
               Back
+            </button>
+            <button type="button" className={styles.go} onClick={launch} autoFocus>
+              Got it, start
             </button>
           </div>
         </section>
       ) : (
         <form className={styles.form} onSubmit={onSubmit}>
-          {select("venue", "Venue", VENUES)}
-          {select("energy", "Energy", ENERGIES)}
-          {select("age", "Age", AGES)}
-          <WriterPicker onChange={(choice) => set(choice)} />
-          <label className={styles.field}>
-            <span>Operator</span>
-            <input value={setup.operator} onChange={(e) => set({ operator: e.target.value })} required />
-          </label>
-          <fieldset className={styles.toggle}>
-            <legend>Room</legend>
-            {(["sim", "live"] as Room[]).map((r) => (
-              <label key={r}>
-                <input type="radio" name="room" checked={setup.room === r} onChange={() => set({ room: r })} />
-                {r === "sim" ? "Simulated" : "Live"}
-              </label>
-            ))}
-          </fieldset>
-          <TonightPanel onChange={(tonight) => set({ tonight })} />
-          <label className={styles.consent}>
-            <input type="checkbox" checked={setup.consent} onChange={(e) => set({ consent: e.target.checked })} />
-            The room was told this show is recorded and agreed
-          </label>
-          <button type="submit" className={styles.start} disabled={!setup.operator.trim()}>
-            {state === "done" ? "Run it again" : "Start the show"}
+          <section className={styles.step}>
+            <h2>
+              <span className={styles.num}>1</span> Who is in the audience?
+            </h2>
+            {choice("venue", "Where", VENUES)}
+            {choice("energy", "Mood", ENERGIES)}
+            {choice("age", "Ages", AGES)}
+          </section>
+
+          <section className={styles.step}>
+            <h2>
+              <span className={styles.num}>2</span> Who reacts to the jokes?
+            </h2>
+            <div className={styles.rooms}>
+              {ROOMS.map(({ value, title, body }) => (
+                <label key={value} className={setup.room === value ? styles.roomOn : styles.room}>
+                  <input type="radio" name="room" checked={setup.room === value} onChange={() => set({ room: value })} />
+                  <strong>{title}</strong>
+                  <span>{body}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className={styles.step}>
+            <h2>
+              <span className={styles.num}>3</span> Your name
+            </h2>
+            <input
+              className={styles.text}
+              value={setup.operator}
+              onChange={(e) => set({ operator: e.target.value })}
+              placeholder="e.g. Sam"
+              aria-label="Your name"
+              required
+            />
+            <p className={styles.help}>Saved with the show so we know who ran it.</p>
+            <label className={styles.consent}>
+              <input type="checkbox" checked={setup.consent} onChange={(e) => set({ consent: e.target.checked })} />
+              Record the audience&apos;s sound. Tick only if they were told and said yes.
+            </label>
+          </section>
+
+          {/* Closed by default; both panels still mount, so their defaults reach the setup unopened. */}
+          <details className={styles.more}>
+            <summary>More options (you can skip these)</summary>
+            <WriterPicker onChange={(choice) => set(choice)} />
+            <TonightPanel onChange={(tonight) => set({ tonight })} />
+          </details>
+
+          <button type="submit" className={styles.go} disabled={!setup.operator.trim()}>
+            {state === "done" ? "Start another show" : "Start the show"}
           </button>
+          {!setup.operator.trim() && <p className={styles.help}>Type your name in step 3 to start.</p>}
         </form>
       )}
     </main>

@@ -5,11 +5,11 @@
 export type ReactionKey = "W" | "K" | "Space" | "D";
 export type Room = "sim" | "live";
 
-export const REACTIONS: { key: ReactionKey; hint: string; meaning: string }[] = [
-  { key: "W", hint: "W", meaning: "Most of the room, sustained" },
-  { key: "K", hint: "K", meaning: "A clear laugh from a good part of the room, or applause" },
-  { key: "Space", hint: "Space", meaning: "A few chuckles, or a groan" },
-  { key: "D", hint: "D", meaning: "Nothing, it fell flat" },
+export const REACTIONS: { key: ReactionKey; hint: string; name: string; meaning: string }[] = [
+  { key: "W", hint: "W", name: "Big laugh", meaning: "Most of the room, sustained" },
+  { key: "K", hint: "K", name: "Laugh", meaning: "A clear laugh from a good part of the room, or applause" },
+  { key: "Space", hint: "Space", name: "Chuckle", meaning: "A few chuckles, or a groan" },
+  { key: "D", hint: "D", name: "Silence", meaning: "Nothing, it fell flat" },
 ];
 
 // Physical key positions: assumes a QWERTY operator keyboard.
