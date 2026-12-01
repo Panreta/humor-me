@@ -152,6 +152,7 @@ def collect_headlines(get, days: int = HEADLINE_DAYS, per_query: int = PER_QUERY
                 if h.casefold() not in seen and len(out) < limit:
                     seen.add(h.casefold())
                     out.append(h)
+            print(f"[headlines] {q}: {len(out)} so far", file=sys.stderr, flush=True)
         except Exception as e:  # noqa: BLE001
             errors.append(f"headlines: {q}: {type(e).__name__}: {e}"[:300])
     return out, errors
@@ -179,6 +180,7 @@ def build_headlines(get, condense_client, safety_client, days: int = HEADLINE_DA
     pairs: list[tuple[str, str, list[str], list[str]]] = []
     for start in range(0, len(headlines), app_tonight.CONDENSE_BATCH):
         batch = headlines[start:start + app_tonight.CONDENSE_BATCH]
+        print(f"[condense] {start + len(batch)} of {len(headlines)}", file=sys.stderr, flush=True)
         try:
             pairs += condense(batch, condense_client)
         except Exception as e:  # noqa: BLE001 - a failed batch loses its headlines, not the run
@@ -207,6 +209,7 @@ def build_headlines(get, condense_client, safety_client, days: int = HEADLINE_DA
         else:
             survivors.append(gist)
             keeps[gist], peoples[gist] = keep, people
+    print(f"[safety] checking {len(survivors)} gists", file=sys.stderr, flush=True)
     verdicts = app_tonight.vet(survivors, safety_client, allow_caps=app_tonight.caps_tokens(n for g in survivors for n in keeps[g]),
                                allow_people=frozenset(n for g in survivors for n in peoples[g]))
     for gist in survivors:
