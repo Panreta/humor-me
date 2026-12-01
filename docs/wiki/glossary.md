@@ -34,6 +34,11 @@ laughs. A crowd-work exchange (banter with the audience) counts as its own bit.
 | **Bit** | Smallest stretch of material that works on its own without earlier setup; one premise (decisions-detail.md 2026-10-21) | Sim: 5 jokes; Bargatze: median 4 laughs |
 | **Callback** | A later bit (≥ 2 bits on) that returns to an earlier bit's image | Planted early, pays off late |
 | **Show memory** | What the writer is told about the bits already played this show: how they opened and what they were about. Prompt gen-v6 only (D-129, [writer context](writer-context.md)) | `openers_already_used`, `subjects_already_used` |
+| **Opener stem** | The first two words of a bit's first line, lowercased, quotes straightened ("I just", "I'm a"). Used to count how often a writer starts bits the same way (D-132) | In S's training data "i just" is 46% of rows |
+| **Opener cap** | The most a single opener stem may fill of the training rows: 5%. When a bit's best thread would go over it, the next-best thread is used, or the bit is dropped (D-132, [Exp 44](../../sim/s2_data.py)) | At 2,200 bits, 5% is 110 rows at most |
+| **Opener hint** | An instruction ("start line 1 with 'Apparently'") added to the writer's request only while generating training data. The saved training prompt leaves it out, so the trained writer learns to vary its openers without being told (D-132, option `--opener-hint`) | 30 fixed styles, handed out in turn |
+| **Gist-v2** | The longer news summary used only to build training data: 2 to 3 plain sentences that keep the names (people, companies, shows, teams) from the headline. The live show keeps the shorter, nameless gist-v1 (D-132) | Past 30 days of headlines |
+| **S2** | The planned second SFT-only writer: the same recipe as S, trained on new data with a topic on every bit and capped openers (D-132, Exp 44) | S against S2 isolates the data |
 | **Distinct pick** | Choosing, among the threads tied on passing jokes, the one that overlaps least with the bits already played; ties stay random. Off unless `DISTINCT_PICK=1` (D-129) | `pick_rule: distinct-v1` in the log |
 | **Hook** | The memorable image or phrase in a bit that a callback can return to | Stored paraphrased, never quoted |
 | **Crowd work / banter** | Talking with the audience; its own bit type | Roasts aimed at the bot: concede and escalate (invariant 4) |

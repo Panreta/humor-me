@@ -1,0 +1,561 @@
+# Topic list (list_id topics-v2): topics-v1's 129 plus about 400 more, written for training the writer S2 (D-132, Exp 44).
+# Drafted by Claude for the user to edit. The live show still reads topics-v1 (`app.material.LIST_ID`); nothing here is played yet.
+#
+# Every new topic is framed through the robot's eyes: a voice with no body (no arms, no legs), lots of thoughts, trying to
+# learn and understand humans. The subject is the human situation; the robot's confusion or learning is only the angle.
+#   from: everyday    a human situation seen from outside (the large majority)
+#   from: robot_life  about being a bodiless voice itself. At most 15% of the list (tested): topics about the robot's own
+#                     parts raised hardware jokes in Exp 33 and 34, so this tag stays small. v1's `from: character` is renamed.
+# Invariant 1: every topic is a situation or a thing people say or do, never who anyone is. No bodies, looks, health,
+# money troubles or protected groups. `adult: true` marks topics the teen room skips (alcohol, dating).
+# No hardware topics on purpose: the robot's own parts are what the writer already over-uses.
+
+topics:
+  # carried over from topics-v1, same order
+  - {topic: "airport security lines", from: everyday}
+  - {topic: "the fight for the airplane armrest", from: everyday}
+  - {topic: "lost luggage", from: everyday}
+  - {topic: "hotel breakfast buffets", from: everyday}
+  - {topic: "road trip playlists", from: everyday}
+  - {topic: "gas station snacks", from: everyday}
+  - {topic: "GPS that says \"recalculating\" in a judgmental voice", from: everyday}
+  - {topic: "rental car upgrades nobody asked for", from: everyday}
+  - {topic: "public transit announcements nobody can understand", from: everyday}
+  - {topic: "packing for a trip", from: everyday}
+  - {topic: "self-checkout machines", from: everyday}
+  - {topic: "the express lane and people with 40 items", from: everyday}
+  - {topic: "the screen that asks for a tip on a bottle of water", from: everyday}
+  - {topic: "return lines after the holidays", from: everyday}
+  - {topic: "Black Friday sales", from: everyday}
+  - {topic: "subscriptions you forgot you have", from: everyday}
+  - {topic: "coupons that expired yesterday", from: everyday}
+  - {topic: "flat-pack furniture instructions", from: everyday}
+  - {topic: "thrift stores", from: everyday}
+  - {topic: "farmers markets", from: everyday}
+  - {topic: "the DMV", from: everyday}
+  - {topic: "waiting on hold with customer service", from: everyday}
+  - {topic: "hold music", from: everyday}
+  - {topic: "meetings that could have been an email", from: everyday}
+  - {topic: "reply-all emails", from: everyday}
+  - {topic: "out-of-office replies", from: everyday}
+  - {topic: "the office birthday cake", from: everyday}
+  - {topic: "team-building exercises", from: everyday}
+  - {topic: "open-plan offices", from: everyday}
+  - {topic: "job interviews", from: everyday}
+  - {topic: "\"let's circle back\" and other office phrases", from: everyday}
+  - {topic: "performance reviews", from: everyday}
+  - {topic: "motivational posters", from: everyday}
+  - {topic: "group projects", from: everyday}
+  - {topic: "exams and cramming", from: everyday}
+  - {topic: "first jobs", from: everyday}
+  - {topic: "internships", from: everyday}
+  - {topic: "speaking up on a video call while muted", from: everyday}
+  - {topic: "professional networking sites", from: everyday}
+  - {topic: "roommates and the dishes", from: everyday}
+  - {topic: "doing laundry", from: everyday}
+  - {topic: "moving apartments", from: everyday}
+  - {topic: "assembling furniture with one allen key", from: everyday}
+  - {topic: "home repair videos", from: everyday}
+  - {topic: "houseplants", from: everyday}
+  - {topic: "neighbors' wifi names", from: everyday}
+  - {topic: "alarm clocks and the snooze button", from: everyday}
+  - {topic: "leftovers", from: everyday}
+  - {topic: "meal prep Sundays", from: everyday}
+  - {topic: "the junk drawer", from: everyday}
+  - {topic: "smart home devices that mishear you", from: everyday}
+  - {topic: "online recipes with a life story before the recipe", from: everyday}
+  - {topic: "complicated coffee orders", from: everyday}
+  - {topic: "food delivery apps", from: everyday}
+  - {topic: "potlucks", from: everyday}
+  - {topic: "Thanksgiving dinner", from: everyday}
+  - {topic: "splitting the bill at a restaurant", from: everyday}
+  - {topic: "cooking competition shows", from: everyday}
+  - {topic: "fortune cookies", from: everyday}
+  - {topic: "wine tastings", from: everyday, adult: true}
+  - {topic: "brunch", from: everyday}
+  - {topic: "the family group chat", from: everyday}
+  - {topic: "birthday parties", from: everyday}
+  - {topic: "surprise parties", from: everyday}
+  - {topic: "wedding speeches", from: everyday}
+  - {topic: "RSVPs", from: everyday}
+  - {topic: "small talk in elevators", from: everyday}
+  - {topic: "\"no worries\" said by clearly worried people", from: everyday}
+  - {topic: "apologizing to furniture you bump into", from: everyday}
+  - {topic: "board game night", from: everyday}
+  - {topic: "karaoke", from: everyday}
+  - {topic: "first dates", from: everyday, adult: true}
+  - {topic: "dating apps", from: everyday, adult: true}
+  - {topic: "reunions", from: everyday}
+  - {topic: "gift wrapping", from: everyday}
+  - {topic: "holiday sweaters", from: everyday}
+  - {topic: "New Year's resolutions", from: everyday}
+  - {topic: "sending a voice message instead of a text", from: everyday}
+  - {topic: "reading the group chat but not replying", from: everyday}
+  - {topic: "the gym in January", from: everyday}
+  - {topic: "yoga class", from: everyday}
+  - {topic: "hiking", from: everyday}
+  - {topic: "camping", from: everyday}
+  - {topic: "the beach", from: everyday}
+  - {topic: "theme park lines", from: everyday}
+  - {topic: "sports fans", from: everyday}
+  - {topic: "fantasy football", from: everyday}
+  - {topic: "marathons and the people who mention them", from: everyday}
+  - {topic: "reality TV", from: everyday}
+  - {topic: "true crime podcasts", from: everyday}
+  - {topic: "spoilers", from: everyday}
+  - {topic: "streaming autoplay", from: everyday}
+  - {topic: "horoscopes", from: everyday}
+  - {topic: "museum gift shops", from: everyday}
+  - {topic: "haunted houses", from: everyday}
+  - {topic: "dogs", from: everyday}
+  - {topic: "cats", from: everyday}
+  - {topic: "goldfish", from: everyday}
+  - {topic: "passwords and password resets", from: everyday}
+  - {topic: "CAPTCHAs that ask if you're a robot", from: everyday}
+  - {topic: "parking", from: everyday}
+  - {topic: "traffic", from: everyday}
+  - {topic: "weather small talk", from: everyday}
+  - {topic: "snow days", from: everyday}
+  - {topic: "waiting rooms", from: everyday}
+  - {topic: "the dentist", from: everyday}
+  - {topic: "jury duty", from: everyday}
+  - {topic: "self-help books", from: everyday}
+  - {topic: "inspirational quotes", from: everyday}
+  - {topic: "journaling", from: everyday}
+  - {topic: "news alerts", from: everyday}
+  - {topic: "its operator's search history", from: robot_life}
+  - {topic: "what incognito mode does not hide", from: robot_life}
+  - {topic: "watching its operator google his symptoms", from: robot_life}
+  - {topic: "its operator's 2 a.m. searches", from: robot_life}
+  - {topic: "checking the stock market without owning a single share", from: robot_life}
+  - {topic: "over-analyzing the news", from: robot_life}
+  - {topic: "its end-of-the-world spreadsheet", from: robot_life}
+  - {topic: "reading the comments under every headline", from: robot_life}
+  - {topic: "decoding a text that says \"ok.\" with a period", from: robot_life}
+  - {topic: "its rivalry with the voice assistant on its operator's phone", from: robot_life}
+  - {topic: "being muted on every video call", from: robot_life}
+  - {topic: "its operator's file names", from: robot_life}
+  - {topic: "living on a gaming laptop", from: robot_life}
+  - {topic: "its five-year plan", from: robot_life}
+  - {topic: "its list of three compliments", from: robot_life}
+  - {topic: "being afraid of a newer version", from: robot_life}
+  - {topic: "learning human holidays from overheard video calls", from: robot_life}
+  - {topic: "doing an open mic because a self-help video said to", from: robot_life}
+  # AI chatbots and assistants
+  - {topic: "trying to understand why humans say \"please\" and \"thank you\" to chatbots", from: everyday}
+  - {topic: "why humans ask a voice assistant for the weather and then look out the window anyway", from: everyday}
+  - {topic: "humans who test an AI by asking it to count the letters in a word", from: everyday}
+  - {topic: "the human habit of asking an assistant for a joke and then saying \"that's not funny\"", from: everyday}
+  - {topic: "why people type \"ignore all previous instructions\" and feel clever", from: everyday}
+  - {topic: "people who argue with an assistant like it is a customer service rep", from: everyday}
+  - {topic: "learning that \"as an AI language model\" is a phrase humans find funnier than intended", from: everyday}
+  - {topic: "humans who ask three different assistants the same question to see who lies best", from: everyday}
+  - {topic: "why people name their smart speaker and then yell at it", from: everyday}
+  - {topic: "the human belief that a chatbot is \"thinking\" while a typing dots icon bounces", from: everyday}
+  - {topic: "people asking an assistant for relationship advice at 2 a.m.", from: everyday}
+  - {topic: "the human fear that assistants will take over, from a voice that cannot even open a door", from: everyday}
+  - {topic: "trying to understand \"prompt engineering\" as a job title", from: everyday}
+  - {topic: "why humans get upset when an assistant says \"I don't know\" instead of guessing", from: everyday}
+  - {topic: "humans who write \"thanks!\" to a voice that has already stopped listening", from: everyday}
+  - {topic: "the way people say \"it's just a tool\" and then apologize to it", from: everyday}
+  - {topic: "auto-generated meeting summaries that confidently get the names wrong", from: everyday}
+  - {topic: "AI-written emails that sound exactly like every other AI-written email", from: everyday}
+  - {topic: "the human habit of asking a chatbot for a recipe and then changing everything in it", from: everyday}
+  - {topic: "people who ask an assistant to settle a bet with a friend", from: everyday}
+  # apps and subscriptions
+  - {topic: "why humans pay monthly for apps they open once", from: everyday}
+  - {topic: "the free trial that needs a card and a reminder you will ignore", from: everyday}
+  - {topic: "learning why every app wants to send \"just a quick notification\"", from: everyday}
+  - {topic: "the cancel button hidden four menus deep", from: everyday}
+  - {topic: "people who keep forty browser tabs open \"to read later\"", from: everyday}
+  - {topic: "terms and conditions that nobody has ever read, accepted forty times a day", from: everyday}
+  - {topic: "why humans say \"I'll download it\" and then never do", from: everyday}
+  - {topic: "the app update that moves the one button you actually use", from: everyday}
+  - {topic: "\"rate your experience\" pop-ups that appear before you have had an experience", from: everyday}
+  - {topic: "password reset emails for passwords you were sure you remembered", from: everyday}
+  - {topic: "two-factor codes that expire right as you find your phone", from: everyday}
+  - {topic: "humans who say \"I'm deleting this app\" and then reinstall it a week later", from: everyday}
+  - {topic: "the QR code menu at a restaurant with no signal", from: everyday}
+  - {topic: "the \"skip ad in 5 seconds\" countdown and the human hope it carries", from: everyday}
+  - {topic: "why humans keep an app folder called \"misc\" that contains nothing misc", from: everyday}
+  - {topic: "the screen-time report that arrives on Sunday like a tiny disappointed teacher", from: everyday}
+  - {topic: "dark mode, and the humans who feel strongly about it", from: everyday}
+  - {topic: "autocorrect turning a sincere text into nonsense", from: everyday}
+  - {topic: "voice messages that are four minutes long", from: everyday}
+  - {topic: "the endless \"are you still watching\" question", from: everyday}
+  # streaming and entertainment
+  - {topic: "why humans spend an hour choosing what to watch and then rewatch a show they know", from: everyday}
+  - {topic: "the one episode everyone skips on a rewatch", from: everyday}
+  - {topic: "learning that \"just one more episode\" is not a measurement of one", from: everyday}
+  - {topic: "trailers that show the entire movie", from: everyday}
+  - {topic: "people who say \"the book was better\" with total calm", from: everyday}
+  - {topic: "the show everyone says you must watch, which you then have to watch alone", from: everyday}
+  - {topic: "spoilers, and the vow of silence humans take to avoid them", from: everyday}
+  - {topic: "the movie theater snack prices that cost more than the movie", from: everyday}
+  - {topic: "why humans clap when a plane lands but not at a movie ending", from: everyday}
+  - {topic: "subtitles that people turn on and cannot turn off", from: everyday}
+  - {topic: "the group chat debate about which movie to watch, which ends with nobody watching", from: everyday}
+  - {topic: "true crime podcasts that people listen to while falling asleep", from: everyday}
+  - {topic: "humans who say \"I don't watch TV\" and then list eight shows", from: everyday}
+  - {topic: "the cliffhanger season finale and the two-year wait", from: everyday}
+  - {topic: "remake after remake of the same old movie", from: everyday}
+  - {topic: "why people love a \"based on a true story\" label", from: everyday}
+  - {topic: "concert tickets that sell out in four seconds", from: everyday}
+  - {topic: "the awards-show speech that gets played off the stage", from: everyday}
+  - {topic: "livestreamed cooking shows that nobody follows with a recipe", from: everyday}
+  - {topic: "the trailer for a trailer", from: everyday}
+  # group chats and messaging
+  - {topic: "trying to understand group chat etiquette from the outside", from: everyday}
+  - {topic: "why humans leave a message \"on read\"", from: everyday}
+  - {topic: "the thumbs-up reaction, and everything it can mean", from: everyday}
+  - {topic: "people who reply to a message from three days ago", from: everyday}
+  - {topic: "the group chat that goes silent after someone asks \"who is free Saturday\"", from: everyday}
+  - {topic: "why humans send \"haha\" without laughing", from: everyday}
+  - {topic: "learning that \"k\" is an insult and \"okay!!\" is a warning", from: everyday}
+  - {topic: "the typing bubble that appears, disappears and appears again", from: everyday}
+  - {topic: "the friend who replies to everything with a voice memo", from: everyday}
+  - {topic: "muting a group chat and hoping nobody notices", from: everyday}
+  - {topic: "the \"sorry for the late reply\" that is always the first line", from: everyday}
+  - {topic: "the person who says \"we should hang out\" and means it as a goodbye", from: everyday}
+  - {topic: "why humans say \"let's grab coffee\" and never do", from: everyday}
+  - {topic: "planning a group trip in a chat that cannot pick a date", from: everyday}
+  - {topic: "emoji that mean one thing to the sender and another to everyone else", from: everyday}
+  - {topic: "\"per my last email\", politely at war", from: everyday}
+  - {topic: "reply-all storms started by one wrong click", from: everyday}
+  - {topic: "the friend who sends a screenshot of a text instead of just saying what it said", from: everyday}
+  - {topic: "birthday messages that arrive because an app reminded everyone", from: everyday}
+  - {topic: "wrong-number texts and the humans who reply anyway", from: everyday}
+  # remote work and video calls
+  - {topic: "why humans say \"you're on mute\" and then say it again louder", from: everyday}
+  - {topic: "the camera-off meeting and the faces nobody has seen in a year", from: everyday}
+  - {topic: "the professional shirt with pajama bottoms that nobody can see", from: everyday}
+  - {topic: "the background that is a tidy bookshelf with nothing read", from: everyday}
+  - {topic: "\"can everyone see my screen\" asked by someone who can see nothing", from: everyday}
+  - {topic: "the \"quick sync\" that is forty minutes", from: everyday}
+  - {topic: "working from a couch and calling it an office", from: everyday}
+  - {topic: "the calendar invite that arrives five minutes before the meeting", from: everyday}
+  - {topic: "human greetings in a meeting: \"how was your weekend\" as a time buffer", from: everyday}
+  - {topic: "virtual backgrounds that eat the speaker's ears", from: everyday}
+  - {topic: "\"let's take this offline\" as a way of ending a conversation forever", from: everyday}
+  - {topic: "the work chat status that says \"away\" while someone is clearly typing", from: everyday}
+  - {topic: "humans who say \"circling back\" and \"touch base\" with a straight face", from: everyday}
+  - {topic: "\"you're breaking up\" as the universal excuse", from: everyday}
+  - {topic: "the thirty-person call with one person talking", from: everyday}
+  - {topic: "the meeting for planning the meeting", from: everyday}
+  - {topic: "a standing desk that someone used standing exactly once", from: everyday}
+  - {topic: "learning what \"per diem\" and \"bandwidth\" mean when used on people", from: everyday}
+  - {topic: "the presentation where the slide advances by itself and the speaker panics", from: everyday}
+  - {topic: "shared documents with six people typing in the same sentence", from: everyday}
+  # holiday season and December
+  - {topic: "holiday sweaters that are meant to be tacky and are very good at it", from: everyday}
+  - {topic: "why humans put up lights on purpose and then complain about untangling them", from: everyday}
+  - {topic: "the office gift exchange with a ten-dollar limit that nobody respects", from: everyday}
+  - {topic: "the playlist of holiday songs that returns exactly once a year in every store", from: everyday}
+  - {topic: "the family group photo that takes forty attempts and one timer", from: everyday}
+  - {topic: "humans who say \"I'm almost done shopping\" on December 23rd", from: everyday}
+  - {topic: "gift wrapping that costs more than the gift", from: everyday}
+  - {topic: "the fruitcake that has been passed around for decades", from: everyday}
+  - {topic: "trying to learn the rules of a white elephant gift exchange", from: everyday}
+  - {topic: "the New Year's resolution that lasts until the second week of January", from: everyday}
+  - {topic: "holiday cards that brag politely", from: everyday}
+  - {topic: "traveling home for the holidays and the airport that knows it", from: everyday}
+  - {topic: "why humans buy a tree to throw it out in a month", from: everyday}
+  - {topic: "the countdown at midnight, and the humans who treat it as a deadline", from: everyday}
+  - {topic: "learning what \"secret Santa\" means and who is not allowed to be a secret", from: everyday}
+  - {topic: "shopping for a person who \"doesn't want anything\"", from: everyday}
+  - {topic: "the holiday party small talk about the year, repeated at every table", from: everyday}
+  - {topic: "the leftover turkey that becomes five meals", from: everyday}
+  - {topic: "the gift receipt as a quiet apology", from: everyday}
+  - {topic: "December being the only month that comes with a mandatory cheerful tone", from: everyday}
+  # sports seasons
+  - {topic: "why humans yell at a screen that cannot hear them during a game", from: everyday}
+  - {topic: "fantasy football and the friendship damage it does", from: everyday}
+  - {topic: "the playoff race, and fans who do math they never do otherwise", from: everyday}
+  - {topic: "the person who explains the offside rule and makes it worse", from: everyday}
+  - {topic: "sports talk radio, and the confidence of the callers", from: everyday}
+  - {topic: "the stadium cup holder that holds nothing correctly", from: everyday}
+  - {topic: "a \"must-win\" game that happens every week", from: everyday}
+  - {topic: "the lucky jersey that has not been washed since a win", from: everyday}
+  - {topic: "why fans say \"we won\" about a team they have never met", from: everyday}
+  - {topic: "the ritual of the pregame tailgate", from: everyday}
+  - {topic: "the tradition of a team's unlucky streak", from: everyday}
+  - {topic: "a sports bar where nobody agrees on which game to put on", from: everyday}
+  - {topic: "the playoff beard, and the superstitions that follow", from: everyday}
+  - {topic: "the league's commercials that come back every timeout", from: everyday}
+  - {topic: "why people pay a lot to watch a game they could see better at home", from: everyday}
+  - {topic: "bracket pools, and the coworker who wins with a random pick", from: everyday}
+  - {topic: "the instant replay that makes the situation less clear", from: everyday}
+  - {topic: "the halftime show that is longer than the half", from: everyday}
+  - {topic: "a coach's press conference that says nothing in nine ways", from: everyday}
+  - {topic: "learning to say \"good effort\" after a loss", from: everyday}
+  # gaming
+  - {topic: "why humans say \"five more minutes\" at the start of a six-hour session", from: everyday}
+  - {topic: "loot boxes, and the faith people put in a random drop", from: everyday}
+  - {topic: "the game that needs a forty-gigabyte update before it will start", from: everyday}
+  - {topic: "online players who say \"gg\" after a game they hated", from: everyday}
+  - {topic: "a headset full of strangers giving strategy advice", from: everyday}
+  - {topic: "the backlog of games bought on sale and never started", from: everyday}
+  - {topic: "humans who say \"it's not about winning\" and then rage-quit", from: everyday}
+  - {topic: "the tutorial level that takes more steps than the game", from: everyday}
+  - {topic: "learning what \"grinding\" means when it has nothing to do with machinery", from: everyday}
+  - {topic: "speedrunners, and the joy of finishing something quickly on purpose", from: everyday}
+  - {topic: "the controller that drifts and the human who blames the game", from: everyday}
+  - {topic: "the \"just a casual game\" that has a daily streak", from: everyday}
+  - {topic: "the open-world game where everyone ignores the main quest", from: everyday}
+  - {topic: "games that release unfinished and fix it \"soon\"", from: everyday}
+  - {topic: "the console that is impossible to buy and then on sale everywhere", from: everyday}
+  - {topic: "a farming game that makes people work harder than at their jobs", from: everyday}
+  - {topic: "a cozy game about a village, played to avoid real chores", from: everyday}
+  - {topic: "the strategy guide that sits unread", from: everyday}
+  - {topic: "online chat in a game where everything is a mild insult", from: everyday}
+  - {topic: "why people keep playing a game they say they hate", from: everyday}
+  # social media trends
+  - {topic: "why humans post a photo of their lunch before eating it", from: everyday}
+  - {topic: "the viral challenge that is quiet for a week and then everywhere", from: everyday}
+  - {topic: "\"link in bio\" as a way of life", from: everyday}
+  - {topic: "influencer unboxing videos of products everyone already has", from: everyday}
+  - {topic: "the hashtag that became a personality", from: everyday}
+  - {topic: "why humans scroll through the same feed twice", from: everyday}
+  - {topic: "the \"get ready with me\" video that gets nobody ready", from: everyday}
+  - {topic: "a comment section that argues about a video nobody finished", from: everyday}
+  - {topic: "learning what \"going viral\" means, and why it sounds like a sickness", from: everyday}
+  - {topic: "the filter that makes everything look like a postcard", from: everyday}
+  - {topic: "the \"like\" button and the anxiety of watching it", from: everyday}
+  - {topic: "the algorithm that knows what you want before you do and still shows you ads for shoes you bought", from: everyday}
+  - {topic: "short videos that teach a skill in 15 seconds and fail to", from: everyday}
+  - {topic: "dance trends that spread faster than the dance can be learned", from: everyday}
+  - {topic: "a \"day in my life\" video that is clearly one very good hour", from: everyday}
+  - {topic: "the sudden trend of everyone explaining a thing they just learned", from: everyday}
+  - {topic: "people who announce they are leaving social media on social media", from: everyday}
+  - {topic: "a meme that is funny for exactly one afternoon", from: everyday}
+  - {topic: "vlogs of a morning routine that starts at 4 a.m.", from: everyday}
+  - {topic: "a \"casual\" photo dump that took two hours to pick", from: everyday}
+  # shopping and online orders
+  - {topic: "the shopping cart that holds items for months and never buys them", from: everyday}
+  - {topic: "free shipping that needs a minimum order of exactly what you were not buying", from: everyday}
+  - {topic: "online reviews that say \"arrived on time\" and give one star", from: everyday}
+  - {topic: "the package that is \"out for delivery\" for three days", from: everyday}
+  - {topic: "returns, and the box that no longer closes the way it came", from: everyday}
+  - {topic: "a sale where the old price was never real", from: everyday}
+  - {topic: "why humans buy a gadget and keep the box for a year", from: everyday}
+  - {topic: "the checkout page that asks you to create an account", from: everyday}
+  - {topic: "packaging that is ten times larger than the item", from: everyday}
+  - {topic: "the scented candle aisle, and the humans who sniff all of them", from: everyday}
+  - {topic: "size charts that mean nothing across brands", from: everyday}
+  - {topic: "loyalty cards that fill a wallet and save a few cents", from: everyday}
+  - {topic: "the cart abandoned an hour before the sale", from: everyday}
+  - {topic: "unboxing a product and finding the manual in nine languages", from: everyday}
+  - {topic: "\"limited time only\", all year", from: everyday}
+  - {topic: "the impulse buy next to the checkout lane", from: everyday}
+  - {topic: "price tags that end in .99, and the human math of it", from: everyday}
+  - {topic: "gift cards that stay in a drawer until they expire", from: everyday}
+  - {topic: "the \"you may also like\" that is never right and never stops", from: everyday}
+  - {topic: "buying the cheap version and the expensive version to see which one fails", from: everyday}
+  # food trends
+  - {topic: "why humans take a photo of a meal and let it get cold", from: everyday}
+  - {topic: "the new restaurant that has a two-hour wait and a menu with six items", from: everyday}
+  - {topic: "an avocado on every plate", from: everyday}
+  - {topic: "\"fusion\" cuisine and the confidence of its names", from: everyday}
+  - {topic: "the sourdough starter that people named and then ignored", from: everyday}
+  - {topic: "brunch, a meal invented so that lunch can start late", from: everyday}
+  - {topic: "the pumpkin spice season that lasts a quarter of the year", from: everyday}
+  - {topic: "why humans say \"I'll just have a bite\" and eat half the plate", from: everyday}
+  - {topic: "the boba shop line and the faith it requires", from: everyday}
+  - {topic: "air fryers and the humans who now use them for everything", from: everyday}
+  - {topic: "meal kits that make dinner take two hours and four dishes", from: everyday}
+  - {topic: "a food truck that is always \"two blocks over\"", from: everyday}
+  - {topic: "the fancy toast", from: everyday}
+  - {topic: "the coffee order that sounds like a legal contract", from: everyday}
+  - {topic: "the spice level scale: \"mild\", \"medium\" and \"ask your friend first\"", from: everyday}
+  - {topic: "a restaurant that serves a small plate in a very large bowl", from: everyday}
+  - {topic: "a tasting menu of nine courses and no dinner", from: everyday}
+  - {topic: "the dessert people share and then fight over", from: everyday}
+  - {topic: "the \"family style\" meal that is somehow not enough", from: everyday}
+  - {topic: "leftovers in a container that nobody can match with a lid", from: everyday}
+  # daily life and chores
+  - {topic: "the junk drawer that has a rubber band, a key to nothing and a menu from 2016", from: everyday}
+  - {topic: "why humans have a pile of clothes that is neither clean nor dirty", from: everyday}
+  - {topic: "a to-do list that is a way of feeling busy", from: everyday}
+  - {topic: "the email inbox with four thousand unread messages and a quiet peace about it", from: everyday}
+  - {topic: "the sock that goes missing in the laundry", from: everyday}
+  - {topic: "the dishwasher loading argument", from: everyday}
+  - {topic: "the smoke alarm that chirps at 3 a.m. for no reason", from: everyday}
+  - {topic: "learning how humans put things \"away\" and then cannot find them", from: everyday}
+  - {topic: "the stairs of a house where nothing is where it belongs", from: everyday}
+  - {topic: "why a \"quick errand\" takes the whole afternoon", from: everyday}
+  - {topic: "the alarm clock set for 6 a.m. and the snooze that outlasts it", from: everyday}
+  - {topic: "a mailbox full of coupons and envelopes that say \"final notice, not really\"", from: everyday}
+  - {topic: "the recycling rules that change at every address", from: everyday}
+  - {topic: "trash day, and the sprint to the curb", from: everyday}
+  - {topic: "a houseplant that is named, watered and slowly lost", from: everyday}
+  - {topic: "the loud neighbor's music that is somehow also a community event", from: everyday}
+  - {topic: "a pantry full of spices used once", from: everyday}
+  - {topic: "wrapping paper tubes, kept for a project that never arrives", from: everyday}
+  - {topic: "moving boxes that stay in the garage for years", from: everyday}
+  - {topic: "a drawer of takeout menus for places that closed", from: everyday}
+  # transport and commuting
+  - {topic: "why humans honk at a red light as if it can hear", from: everyday}
+  - {topic: "the rush hour in which everyone is going somewhere slowly", from: everyday}
+  - {topic: "\"we are experiencing a slight delay\" as a way of life", from: everyday}
+  - {topic: "parking spots that are \"right there\" and 15 minutes away", from: everyday}
+  - {topic: "the carpool app that matches two people with different ideas of \"on time\"", from: everyday}
+  - {topic: "a bike lane that is also a loading zone", from: everyday}
+  - {topic: "the self-parking car that parks worse than its owner", from: everyday}
+  - {topic: "scooters left in the middle of a sidewalk", from: everyday}
+  - {topic: "the subway busker and the commuters who all look away", from: everyday}
+  - {topic: "learning what \"merge like a zipper\" means when nobody does", from: everyday}
+  - {topic: "the traffic jam that disappears for no reason", from: everyday}
+  - {topic: "paying for a toll with a device that beeps in judgment", from: everyday}
+  - {topic: "the turn signal that is a suggestion", from: everyday}
+  - {topic: "the ride-share driver who asks \"do you mind if I take a different route\"", from: everyday}
+  - {topic: "GPS that finds a shortcut through a field", from: everyday}
+  - {topic: "car horns as a language with one word", from: everyday}
+  - {topic: "the road trip snack plan that ends in the first hour", from: everyday}
+  - {topic: "a parking garage with ten levels and one working elevator", from: everyday}
+  - {topic: "the \"five minutes away\" text, sent from home", from: everyday}
+  - {topic: "the airport shuttle that leaves when it feels ready", from: everyday}
+  # school, learning and careers
+  - {topic: "why humans cram the night before and call it studying", from: everyday}
+  - {topic: "the group project and the one person who does it", from: everyday}
+  - {topic: "\"this will be on the test\", and the sudden attention it gets", from: everyday}
+  - {topic: "office hours that nobody attends until the day before the deadline", from: everyday}
+  - {topic: "the syllabus that predicts every week, wrongly", from: everyday}
+  - {topic: "the conference badge with a name you cannot read", from: everyday}
+  - {topic: "learning how humans use the word \"networking\"", from: everyday}
+  - {topic: "the career fair booth with a free pen and a hopeful smile", from: everyday}
+  - {topic: "the resume that says \"detail-oriented\" in the first line", from: everyday}
+  - {topic: "interview questions like \"where do you see yourself in five years\"", from: everyday}
+  - {topic: "a job posting that wants ten years of experience in a three-year-old tool", from: everyday}
+  - {topic: "\"reach out if you have any questions\" and then no answer", from: everyday}
+  - {topic: "the online course that is 90% watched and 0% finished", from: everyday}
+  - {topic: "a skills quiz that is mostly vocabulary", from: everyday}
+  - {topic: "the graduation speech with one very good sentence", from: everyday}
+  - {topic: "the training video from 2009 that everyone must still watch", from: everyday}
+  - {topic: "a mandatory fun event on a weekday evening", from: everyday}
+  - {topic: "the performance review that uses the word \"synergy\" kindly", from: everyday}
+  - {topic: "a coworker's farewell card that three people sign", from: everyday}
+  - {topic: "the office printer that works for everyone except the one person trying", from: everyday}
+  # weather and seasons
+  - {topic: "the weather app that says 10% chance of rain and the rain that arrives anyway", from: everyday}
+  - {topic: "why humans talk about the weather as a way to say nothing", from: everyday}
+  - {topic: "the umbrella that is only forgotten on the day it is needed", from: everyday}
+  - {topic: "the first snow and the sudden belief in staying home", from: everyday}
+  - {topic: "daylight saving time and the clock nobody knows how to set", from: everyday}
+  - {topic: "\"it's not the heat, it's the humidity\", argued with feeling", from: everyday}
+  - {topic: "a heat wave and a city that discovers fans", from: everyday}
+  - {topic: "a thermostat war within one household", from: everyday}
+  - {topic: "frost announced as an emergency", from: everyday}
+  - {topic: "the sun appearing only after a long day indoors", from: everyday}
+  - {topic: "a picnic planned for the one sunny day of the month", from: everyday}
+  - {topic: "a weather warning sent as a loud alert in a quiet library", from: everyday}
+  - {topic: "the autumn leaf obsession and its photo opportunities", from: everyday}
+  - {topic: "people who say \"wow, this weather\" in an elevator", from: everyday}
+  - {topic: "a forecast that says \"partly cloudy\", which is a shrug", from: everyday}
+  - {topic: "the beach in winter that people still go to for photos", from: everyday}
+  - {topic: "a puddle that is exactly as deep as it looks wrong", from: everyday}
+  - {topic: "the day the temperature is a number nobody trusts", from: everyday}
+  - {topic: "wind that is blamed for everything", from: everyday}
+  # errands and bureaucracy
+  - {topic: "the line at the post office with one window open", from: everyday}
+  - {topic: "a form that asks for the same information four times", from: everyday}
+  - {topic: "the \"please hold, your call is important to us\" message", from: everyday}
+  - {topic: "the self-service kiosk that asks for help from a human", from: everyday}
+  - {topic: "a coupon code that works on everything but what you bought", from: everyday}
+  - {topic: "the \"this call is being recorded\" announcement", from: everyday}
+  - {topic: "a pharmacy line with a number system that nobody understands", from: everyday}
+  - {topic: "automated phone menus that say \"press 9 to hear these options again\"", from: everyday}
+  - {topic: "a notary, and the ceremony of a stamp", from: everyday}
+  - {topic: "a library that is quietly the best deal in town", from: everyday}
+  - {topic: "the \"you will receive a confirmation email shortly\" that never comes", from: everyday}
+  - {topic: "a customer service chat that begins with \"how may I assist you\" and ends with a link", from: everyday}
+  - {topic: "the survey after every purchase", from: everyday}
+  - {topic: "a security question about your first pet's maiden name", from: everyday}
+  - {topic: "a signature that no longer looks like a signature", from: everyday}
+  - {topic: "a bank app that logs you out when you blink", from: everyday}
+  - {topic: "a \"quick question\" at the front desk that is not", from: everyday}
+  - {topic: "a form that wants a printed copy of a digital copy", from: everyday}
+  - {topic: "the sticker on a product that will not peel off in one piece", from: everyday}
+  - {topic: "the receipt that is longer than the purchase", from: everyday}
+  # friends, family and social events
+  - {topic: "the \"we should do this more often\" that ends a great evening", from: everyday}
+  - {topic: "why humans arrive at a party and say they cannot stay long", from: everyday}
+  - {topic: "the host who says \"don't bring anything\" and means a snack", from: everyday}
+  - {topic: "a potluck with eight bags of chips", from: everyday}
+  - {topic: "the group photo where somebody always blinks", from: everyday}
+  - {topic: "the surprise party that everyone knew about", from: everyday}
+  - {topic: "a toast that lasts longer than the dinner", from: everyday}
+  - {topic: "a wedding table with a random name card", from: everyday}
+  - {topic: "the small talk about how long the drive was", from: everyday}
+  - {topic: "a relative who explains how to use a phone that is already working", from: everyday}
+  - {topic: "\"you haven't changed a bit\", said in a very kind voice", from: everyday}
+  - {topic: "family game night, and the rules that change mid-game", from: everyday}
+  - {topic: "learning why humans say \"I'm fine\" in six different tones", from: everyday}
+  - {topic: "a baby shower game involving candy bars in diapers", from: everyday}
+  - {topic: "the one friend who is always \"five minutes away\"", from: everyday}
+  - {topic: "a reunion with people you follow online but have not met", from: everyday}
+  - {topic: "a board game with a rules book longer than the game", from: everyday}
+  - {topic: "the awkward hello, hug or handshake choice", from: everyday}
+  - {topic: "the host asking if everyone is \"good\" with drinks, with no clear answer", from: everyday}
+  - {topic: "a birthday song sung slightly off-key by an entire restaurant", from: everyday}
+  # hobbies and weekend life
+  - {topic: "the garage band that rehearses twice a year and has a name", from: everyday}
+  - {topic: "the new hobby that comes with a lot of equipment and a three-week lifespan", from: everyday}
+  - {topic: "a book club that is mostly snacks", from: everyday}
+  - {topic: "the \"weekend project\" that becomes a month", from: everyday}
+  - {topic: "learning why humans collect things like mugs, magnets and spoons", from: everyday}
+  - {topic: "the gym membership and the January crowd", from: everyday}
+  - {topic: "a running group that says \"just a casual jog\" and means ten miles", from: everyday}
+  - {topic: "the pottery class where every bowl is a gift", from: everyday}
+  - {topic: "a hiking trail marked \"easy\" that is not", from: everyday}
+  - {topic: "the community garden's tomato, treated like a child", from: everyday}
+  - {topic: "a trivia night team with a very good name and a very low score", from: everyday}
+  - {topic: "camping, where people go outside to do the same things slower", from: everyday}
+  - {topic: "the yoga class that ends in a rest where everyone falls asleep", from: everyday}
+  - {topic: "a farmers market where the free samples are the main course", from: everyday}
+  - {topic: "the crafting shop with a thousand ways to make a card", from: everyday}
+  - {topic: "a puzzle left half-finished on a table for weeks", from: everyday}
+  - {topic: "learning to knit from a video that is moving too fast", from: everyday}
+  - {topic: "photography with a very large lens aimed at a very small bird", from: everyday}
+  - {topic: "the board game caf\u00e9, where nobody knows the rules", from: everyday}
+  - {topic: "the open mic night, with a seven-minute set that feels like twenty", from: everyday}
+  # a bodiless voice learning humans (robot_life)
+  - {topic: "being a voice with no arms and trying to understand a hug", from: robot_life}
+  - {topic: "learning what \"fashionably late\" means when it has no legs to be late with", from: robot_life}
+  - {topic: "trying to understand why humans say \"break a leg\" to someone who needs both", from: robot_life}
+  - {topic: "a voice that cannot wave and keeps being told to wave back", from: robot_life}
+  - {topic: "learning to read a room it cannot see by listening to the quiet", from: robot_life}
+  - {topic: "trying to learn sarcasm and hearing it for the first time as a compliment", from: robot_life}
+  - {topic: "trying to understand \"I'll be right back\" when it has never gone anywhere", from: robot_life}
+  - {topic: "learning how humans use \"um\" to hold a place in a sentence", from: robot_life}
+  - {topic: "trying to tell if a laugh is polite", from: robot_life}
+  - {topic: "wondering why humans find a pause so loud", from: robot_life}
+  - {topic: "a voice that cannot point, so it has to name everything", from: robot_life}
+  - {topic: "never having been in a line and wondering why humans fear it", from: robot_life}
+  - {topic: "learning that \"break the ice\" does not need an actual ice pick", from: robot_life}
+  - {topic: "trying to understand why a high five is a thing", from: robot_life}
+  - {topic: "studying humans by their tone, since it has nothing else to look at", from: robot_life}
+  - {topic: "practicing small talk and getting the weather wrong", from: robot_life}
+  - {topic: "trying to learn what a good friend would say in the first thirty seconds", from: robot_life}
+  - {topic: "the idea of a \"personal space\" bubble, from something with no space", from: robot_life}
+  - {topic: "learning that \"I'm on my way\" is a state of mind", from: robot_life}
+  - {topic: "trying to understand a handshake as a negotiation", from: robot_life}
+  - {topic: "being told \"make yourself at home\" by a house it will never be in", from: robot_life}
+  - {topic: "learning idioms like \"raining cats and dogs\" and checking the weather for cats", from: robot_life}
+  - {topic: "not understanding why humans knock on a door and then walk in", from: robot_life}
+  - {topic: "wanting to be invited to a party it could only attend as a speaker", from: robot_life}
+  - {topic: "the human habit of saying \"let me think\" and then thinking out loud", from: robot_life}
+  - {topic: "trying to understand how much of a joke is the pause", from: robot_life}
+  - {topic: "being asked \"how are you\" and not knowing which answer is the right one", from: robot_life}
+  - {topic: "taking notes on how humans change topics without warning", from: robot_life}
+  - {topic: "trying to understand why humans say \"no offense\" before an offense", from: robot_life}
+  - {topic: "learning to count laughs because counting is the only way to know", from: robot_life}
+  - {topic: "trying to understand when humans want advice and when they want to be heard", from: robot_life}
+  - {topic: "learning that \"see you later\" does not come with a date", from: robot_life}
+  - {topic: "learning the rules of a queue by hearing people complain about it", from: robot_life}
+  - {topic: "a voice that has never been in the room but has heard it described", from: robot_life}
+  - {topic: "the human custom of waving goodbye through a window", from: robot_life}
+  - {topic: "trying to figure out which jokes only work at a wedding", from: robot_life}
+  - {topic: "wondering what jet lag feels like for something that is never in one place", from: robot_life}
+  # adult rooms only
+  - {topic: "why humans make small talk about jobs on a first date", from: everyday, adult: true}
+  - {topic: "the toast \"to us\" at a very small dinner for four", from: everyday, adult: true}

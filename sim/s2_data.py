@@ -1,0 +1,645 @@
+"""Exp 44 (D-132), data side: writer S's SFT data had 91% of first lines open with one of four stems ("I just" 46%). This builds
+S2's data: a topic on every bit, a cap on openers and topics, a bigger pool. The eval bench is a later PR.
+
+Usage (laptop; `--env-file` from a worktree is the main checkout's backend/.env; `data/` is gitignored, never commit it):
+    python -m sim.s2_data headlines --days 30 --env-file backend/.env   # past month's news, gist-v2 -> data/dpo-s2/headlines.json (Haiku, cents)
+    python -m sim.s2_data pool                                          # freeze 2,200 training bits and 60 eval prompts, BEFORE any writing
+    python -m sim.s2_data write [--split train|eval] [--opener-hint] --writer qwen3:4b-instruct --env-file backend/.env   # Ollama up, no show running; resumable
+    python -m sim.s2_data topup --writer qwen3:4b-instruct --env-file backend/.env    # bits with under 2 clean threads
+    python -m sim.s2_data label --writer qwen3:4b-instruct --env-file backend/.env    # Haiku, both orders, prints its cost (about $2.6)
+    python -m sim.s2_data export --writer qwen3:4b-instruct             # -> data/dpo/train/sft_S2.jsonl + manifest_S2.json, with the caps
+    python -m sim.s2_data gate [--record]                               # the data gate, BEFORE any GPU time -> reports/metrics/s2_data.json
+
+Why. Writer S (SFT on Haiku-chosen threads only) reuses openers. Most of its prompts had no topic, so the writer had nothing to
+build a first line on but the robot itself. S2 trains on bits that each carry a topic (half from `topics-v2`, half from a past-month
+headline gist) with the same recipe as S (lr 1e-4, 2 epochs), so S against S2 isolates the data.
+
+Prompts. Half the bits take a topic from topics-v2 through the topic variant of material (D-118, `+mat-topic-v1`), half a gist-v2
+headline as the topic (`HeadlineContext`, with the market line when the fetch had one). Modes are round-robin, rooms seeded, bits
+0 to 7 with premises already told, as in `dpo_pairs.build_pool`. The 60 eval prompts (half each) use topics and gists held out of
+the training pool, and eval gists appear in no earlier pool (`assert_disjoint`). Own folder `data/dpo-s2/`, nothing mixes with D-123.
+
+Writing and labelling are `dpo_pairs.write` / `dpo_train.label_all` on this folder (writer qwen3:4b-instruct, 3 threads a bit, the
+show's safety check on every line; Haiku taught by the user's 60 teach pairs, both orders).
+
+Export. Per bit, Haiku's best thread (most wins, then fewest losses, then lowest index; a thread needs at least one win), subject
+to two caps, applied greedily in pool order with each bit's threads in Haiku's rank order: a thread whose opener stem already fills
+the cap is skipped for the bit's next-best clean thread, and the bit is dropped when none is under it; a bit whose topic already
+fills the cap is dropped (a safety net). A cap is a share of the final rows, so the limit is lowered until the survivors respect it.
+Opener stem = the first two words of line 1, lowercased, quotes straightened.
+
+Gate (proposed, the user confirms): rows at least 1,200; no stem over 5% of rows; the four commonest stems at most 20% together;
+hardware words in at most 15% of first lines (reported beside the gate: topics about the robot's own parts raised hardware jokes
+in Exp 33 and 34). If too many bits drop, say so. `--opener-hint` (write, topup) is the built fallback: each bit is asked to open in an assigned style at
+generation only, the exported prompt stays plain; its default is decided after the pilot.
+"""
+import argparse
+import collections
+import datetime
+import hashlib
+import json
+import math
+import os
+import pathlib
+import random
+import re
+import sys
+import urllib.parse
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "backend"))
+from app import generate, llm  # noqa: E402
+from app import material as app_material  # noqa: E402
+from app import tonight as app_tonight  # noqa: E402
+from sim import cache  # noqa: E402
+from sim import dpo_pairs as dp  # noqa: E402
+from sim import dpo_train as dt  # noqa: E402
+from sim.env import AGES, ENERGIES, VENUES  # noqa: E402
+from sim.material import HARDWARE_WORDS  # noqa: E402
+
+NAME = "s2_data"
+WRITER = "qwen3:4b-instruct"
+LIST_ID = "topics-v2"
+SEED = "s2-pool-v1"
+DATA = ROOT / "data" / "dpo-s2"
+TRAIN_OUT = ROOT / "data" / "dpo" / "train"
+SFT_FILE, MANIFEST_FILE, EVAL_FILE = "sft_S2.jsonl", "manifest_S2.json", "eval_prompts_S2.jsonl"
+
+# --- headlines, gist-v2 --------------------------------------------------------------------------------------------------
+GIST_VERSION = "gist-v2"
+HEADLINE_DAYS = 30
+# Several queries per category, so one feed's top items do not decide the pool. No world or war query: that is where the dropped
+# categories are. Judgment call, not measured; the yield is printed by `headlines`.
+QUERIES = {"technology": ("technology", "AI", "gadgets", "apps", "video games"),
+           "business": ("business", "companies", "retail", "streaming services"),
+           "entertainment": ("entertainment", "movies", "television", "music", "celebrities"),
+           "sports": ("sports", "football", "basketball", "soccer"),
+           "science": ("science", "space", "climate research"),
+           "top stories": ("trending", "viral", "this week")}
+PER_QUERY = 40
+MAX_HEADLINES = 1200
+MAX_GIST_CHARS = 400  # 2 to 3 sentences; the live gist is one sentence under 200
+MIN_GISTS = 400  # 1,100 headline bits at three uses of a gist each, plus 30 held out for eval: judgment call, not measured
+CONDENSE_SYSTEM = """You prepare news for a stand-up robot's background. You get numbered headlines. For each, write a gist, a category and a keep list.
+
+The gist: two or three plain sentences, present tense, with no opinion, under 60 words in all. It says what happened, who or what is involved and why it is interesting or odd, in plain words a stranger could follow without the headline. Keep the context: do not shrink the story to a vague line. Keep the names written in the headline: public figures (a politician, official, CEO or founder, celebrity or athlete, only when the story is about what they did or said), companies, products and apps, shows, films, albums, bands, teams, leagues, tournaments and events, holidays. Never name a private person, and never name anyone in a story about a death, disaster, crime or war, including a victim: say what they are instead ("a tech CEO", "a senator", "a pop star", "a quarterback"). Countries, US states and big cities may stay; never what people from a country are called ("Japanese"). Use no capital letters except the first word of a sentence, names kept as above, and "S&P", "AI", "US", "EU", "UK", "GPU", "CEO".
+
+The keep list names every public figure, company, product, show, film, band, organisation, holiday, team or event you left in the gist, exactly as written there, with its type: "person" (a public figure), "org" (company or organisation), "product" (a product, app, show, film, album or band), "occasion" (holiday, festival, important date) or "sports" (team or sports event). Countries, states and cities are not listed. Use an empty list when the gist has none. Never list a person as "org", "product" or "sports"; a company, team or holiday name is never a person's name.
+
+The category is one of: death (someone died, was killed, a funeral, an obituary), disaster (accident, crash, fire, flood, storm damage, outbreak, collapse), crime (arrest, shooting, trial, fraud, abuse), war (war, strikes, terrorism, hostages, military attacks), or none. Politics, money, health, science, sport and culture are none. When the category is not none, still give a gist.
+
+Reply with JSON only: {"items": [{"id": 0, "category": "none", "gist": "...", "keep": [{"name": "Thanksgiving", "type": "occasion"}]}, ...]} with exactly one entry per id."""
+
+
+def headline_urls(days: int = HEADLINE_DAYS) -> list[tuple[str, str]]:
+    """(query, url): Google News RSS search over the last `days` days, several queries per category."""
+    return [(q, app_tonight.TOPIC_URL.format(q=urllib.parse.quote_plus(q), days=days)) for qs in QUERIES.values() for q in qs]
+
+
+def condense(headlines: list[str], client) -> list[tuple[str, str, list[str], list[str]]]:
+    """gist-v2 for each headline: (category, gist, kept names, kept public figures), the same typed keep list and the same
+    `kept_*` rules as the live gist, so the safety name check allows exactly what it allows live."""
+    user = json.dumps([{"id": i, "headline": h} for i, h in enumerate(headlines)])
+    reply = client.chat(CONDENSE_SYSTEM, user, json_reply=app_tonight.CONDENSE_SCHEMA,
+                        validate=lambda r: app_tonight.parse_condensed(r, len(headlines), headlines))
+    return app_tonight.parse_condensed(reply, len(headlines), headlines)
+
+
+def collect_headlines(get, days: int = HEADLINE_DAYS, per_query: int = PER_QUERY, limit: int = MAX_HEADLINES) -> tuple[list[str], list[str]]:
+    """Deduplicated headlines (case-insensitive) in query order, and the errors of feeds that failed (one costs only its stories)."""
+    out, seen, errors = [], set(), []
+    for q, url in headline_urls(days):
+        try:
+            for h in app_tonight.parse_headlines(app_tonight._get_retrying(get, url), per_query):
+                if h.casefold() not in seen and len(out) < limit:
+                    seen.add(h.casefold())
+                    out.append(h)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"headlines: {q}: {type(e).__name__}: {e}"[:300])
+    return out, errors
+
+
+def build_headlines(get, condense_client, safety_client, days: int = HEADLINE_DAYS, now: datetime.datetime | None = None,
+                    headlines: list[str] | None = None) -> dict:
+    """The gist-v2 stock for training: {gists, keep, people, market, report, rejected, errors, ...}. Death, disaster, crime and war
+    are dropped; then the rule-level name check and the safety check (strictest age), exactly as the live fetch does. No approval
+    step: this text is never played to anyone."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    out = {"gist_version": GIST_VERSION, "fetched_at": now.isoformat(timespec="seconds"), "days": days, "market": None,
+           "gists": [], "keep": {}, "people": {}, "errors": [], "rejected": [],
+           "report": {"fetched": 0, "dropped_by_category": {c: 0 for c in app_tonight.CATEGORIES}, "dropped_no_gist": 0,
+                      "dropped_too_long": 0, "duplicate": 0, "rejected_by_name_check": 0, "rejected_by_safety": 0, "kept": 0}}
+    try:
+        out["market"] = app_tonight.parse_market(app_tonight._get_retrying(get, app_tonight.MARKET_URL))["line"]
+    except Exception as e:  # noqa: BLE001 - no market line only drops the line from the prompts
+        out["errors"].append(f"market: {type(e).__name__}: {e}"[:200])
+    report = out["report"]
+    if headlines is None:
+        headlines, errs = collect_headlines(get, days)
+        out["errors"] += errs
+    report["fetched"] = len(headlines)
+    pairs: list[tuple[str, str, list[str], list[str]]] = []
+    for start in range(0, len(headlines), app_tonight.CONDENSE_BATCH):
+        batch = headlines[start:start + app_tonight.CONDENSE_BATCH]
+        try:
+            pairs += condense(batch, condense_client)
+        except Exception as e:  # noqa: BLE001 - a failed batch loses its headlines, not the run
+            out["errors"].append(f"condense {start}-{start + len(batch) - 1}: {type(e).__name__}: {e}"[:300])
+            pairs += [None] * len(batch)
+    survivors: list[str] = []
+    keeps: dict[str, list[str]] = {}
+    peoples: dict[str, list[str]] = {}
+    for item in pairs:
+        if item is None:
+            continue
+        category, gist, keep, people = item
+        if category != "none":
+            report["dropped_by_category"][category] += 1
+            out["rejected"].append({"gist": gist, "reason": f"category:{category}"})
+        elif not gist:
+            report["dropped_no_gist"] += 1
+        elif len(gist) > MAX_GIST_CHARS:
+            report["dropped_too_long"] += 1
+            out["rejected"].append({"gist": gist, "reason": "too_long"})
+        elif hits := app_tonight.name_hits(gist, app_tonight.caps_tokens(keep), frozenset(people)):
+            report["rejected_by_name_check"] += 1
+            out["rejected"].append({"gist": gist, "reason": f"name:{hits[0]}"})
+        elif gist in survivors:
+            report["duplicate"] += 1
+        else:
+            survivors.append(gist)
+            keeps[gist], peoples[gist] = keep, people
+    verdicts = app_tonight.vet(survivors, safety_client, allow_caps=app_tonight.caps_tokens(n for g in survivors for n in keeps[g]),
+                               allow_people=frozenset(n for g in survivors for n in peoples[g]))
+    for gist in survivors:
+        if verdicts[gist].ok:
+            out["gists"].append(gist)
+            if keeps[gist]:
+                out["keep"][gist] = keeps[gist]
+            if peoples[gist]:
+                out["people"][gist] = peoples[gist]
+        else:
+            report["rejected_by_safety"] += 1
+            out["rejected"].append({"gist": gist, "reason": f"safety:{verdicts[gist].reason}"})
+    report["kept"] = len(out["gists"])
+    return out
+
+
+# --- the pool ------------------------------------------------------------------------------------------------------------
+N_TRAIN = 2200  # 1,600 was the user's doubling; the pilot's losses (~35% to the stem cap, ~13% to safety) would leave ~900 rows, under the 1,200 gate
+N_EVAL = 60
+HALVES = ("topic", "headline")
+
+# D-132 fallback (the user approved it in advance, 2026-12-01): at GENERATION ONLY each training bit is asked to open in one style,
+# so the pool's openers spread. The hint rides in the user message (`dpo_pairs.HintClient`); the stored request and every exported
+# row's prompt are the plain live prompt. Fixed list, none of S's four stems ("I just", "I was", "I'm a", "I noticed").
+# Off unless `--opener-hint`; the default is decided after the pilot.
+HINTS_ID = "openers-v1"
+OPENER_HINTS = (
+    'with the word "Apparently"', 'with "Nobody told me"', 'with the word "Humans"', 'with "Today I learned"', 'with the word "So"',
+    "with a question", "mid-thought, as if you are continuing an argument with yourself", 'with "My favourite"',
+    "with \"Here's what confuses me\"", 'with "Fun fact"', 'with "Okay, so"', 'with "Quick question"', 'with "Everybody keeps saying"',
+    'with "Turns out"', 'with "Why do people"', 'with "Somebody explain"', 'with a number ("Three...", "Forty...")',
+    'with "Honestly"', 'with "Imagine"', 'with "Last week"', 'with "They say"', 'with "Normally"', 'with the word "Wait"',
+    'with a short command to the audience', 'with "Not to be dramatic, but"', 'with "Every time"', 'with "Rule one"',
+    'with "Let me get this straight"', 'with "You know what is strange"', 'with "In my experience"')
+
+
+def opener_hint_text(i: int) -> str:
+    return f"Start line 1 {OPENER_HINTS[i]}."
+
+
+def subject(p: dict) -> str:
+    """What the bit is about: its topic, or its headline gist. The topic cap and the disjointness checks use it."""
+    return p["topic"] or p["gist"]
+
+
+def prompt_key(p: dict) -> tuple:
+    c = p["context"]
+    return (p["mode"], c["venue"], c["energy"], c["age"], tuple(p["told"]), p["half"], subject(p))
+
+
+def day_for(gist: str, i: int, rec: dict) -> dict:
+    """One pseudo-day per gist, so a bit's allowed names are its own gist's, not the whole stock's."""
+    return {"date": f"g{i:04d}", "approved": [gist], "facts": [], "market": rec.get("market"),
+            "names": list(rec.get("keep", {}).get(gist, [])), "people": list(rec.get("people", {}).get(gist, []))}
+
+
+def earlier_gists(root: pathlib.Path | None = None) -> set[str]:
+    """Every gist an earlier pool or eval set used (D-123's pool and eval prompts, stored days), so eval can avoid them."""
+    root = root or dp.DATA
+    out: set[str] = set()
+    pool = dp._read(dp.pool_path(root))
+    for p in (pool or {}).get("prompts", []):
+        if p.get("gist"):
+            out.add(p["gist"])
+    for d in (pool or {}).get("days", []):
+        out.update(d.get("approved", []))
+    path = root / dt.TRAIN_DIR / "eval_prompts.jsonl"
+    if path.exists():
+        out.update(r["gist"] for r in dt.read_jsonl(path) if r.get("gist"))
+    return out
+
+
+def build_pool(rec: dict, topics: list[tuple[str, bool, str]], n_train: int = N_TRAIN, n_eval: int = N_EVAL, seed: str = SEED,
+               avoid_gists: set[str] | frozenset = frozenset(), v1_topics: set[str] | frozenset = frozenset()) -> dict:
+    """The frozen prompt pool: split `train` and split `eval`. Half the bits of each split take a topic, half a gist. The eval
+    split's topics are new in topics-v2 (not in v1, so none was used in Exp 33 or 34) and not adult; its gists are not in
+    `avoid_gists`; neither appears in the training split."""
+    gists = list(rec["gists"])
+    if len(gists) < MIN_GISTS:
+        raise SystemExit(f"only {len(gists)} gists survived the filter, fewer than the {MIN_GISTS} the pool needs: fetch more or widen QUERIES")
+    rng = random.Random(f"{seed}:hold")
+    new_topics = sorted(t for t, adult, _ in topics if not adult and t not in v1_topics)
+    free_gists = sorted(g for g in gists if g not in avoid_gists)
+    if len(new_topics) < n_eval // 2 or len(free_gists) < n_eval // 2:
+        raise SystemExit("not enough new topics or unused gists to hold out the eval prompts")
+    eval_topics = set(rng.sample(new_topics, n_eval // 2))
+    eval_gists = set(rng.sample(free_gists, n_eval // 2))
+    adult = {t: a for t, a, _ in topics}
+    stock = {"train": ([t for t, _, _ in topics if t not in eval_topics], [g for g in gists if g not in eval_gists]),
+             "eval": (sorted(eval_topics), sorted(eval_gists))}
+    day_keys = {g: day_for(g, i, rec) for i, g in enumerate(gists)}
+    modes = tuple(generate.MODES)
+    prompts: list[dict] = []
+    taken: set[tuple] = set()
+    hint_order = list(range(len(OPENER_HINTS)))
+    random.Random(f"{seed}:hints").shuffle(hint_order)
+    for split, n in (("train", n_train), ("eval", n_eval)):
+        if n % 2:
+            raise ValueError(f"{split} size {n} must split evenly into halves")
+        ts, gs = list(stock[split][0]), list(stock[split][1])
+        random.Random(f"{seed}:{split}:topics").shuffle(ts)
+        random.Random(f"{seed}:{split}:gists").shuffle(gs)
+        t_at = g_at = 0
+        halves = [h for _ in range(n // 2) for h in HALVES]
+        random.Random(f"{seed}:{split}:halves").shuffle(halves)
+        cells = dict.fromkeys(HALVES, 0)
+        for i, half in enumerate(halves):
+            k = cells[half]
+            cells[half] += 1
+            bit = k % dp.BITS_PER_SHOW
+            p = {"id": f"{split[0]}{i:04d}", "split": split, "half": half, "role": None,
+                 "mode": modes[(k // dp.BITS_PER_SHOW + bit) % len(modes)], "bit": bit, "day": None, "gist": None, "topic": None}
+            r = random.Random(f"{seed}:{p['id']}")
+            while True:
+                p["context"] = {"venue": r.choice(VENUES), "energy": r.choice(ENERGIES), "age": r.choice(AGES)}
+                p["told"] = r.sample(dp.TOPICS, min(bit, dp.MAX_TOLD))
+                if half == "topic":
+                    # next topic in the cycle that the room allows: an adult topic is never given to a teen room (app.material.draw)
+                    for step in range(len(ts)):
+                        t = ts[(t_at + step) % len(ts)]
+                        if not adult[t] or p["context"]["age"] in app_material.STANDARD_AGES:
+                            break
+                    else:
+                        raise SystemExit("no topic fits this room")
+                    p["topic"], p["adult"] = t, adult[t]
+                else:
+                    p["gist"] = gs[g_at % len(gs)]
+                    p["day"] = day_keys[p["gist"]]["date"]
+                if prompt_key(p) not in taken:
+                    break
+            if half == "topic":
+                t_at = (t_at + step + 1) % len(ts)
+            else:
+                g_at += 1
+            taken.add(prompt_key(p))
+            if split == "train":  # round-robin over a seeded order, so every style is used about equally
+                p["hint_i"] = hint_order[i % len(hint_order)]
+            prompts.append(p)
+    used = {p["day"] for p in prompts if p["day"]}
+    days = [d for d in day_keys.values() if d["date"] in used]
+    pool = {"seed": seed, "list_id": LIST_ID, "hints_id": HINTS_ID, "gist_version": rec.get("gist_version", GIST_VERSION), "days": days,
+            "prompts": prompts}
+    assert_disjoint(pool, avoid_gists, v1_topics)
+    pool["digest"] = hashlib.sha256(json.dumps({k: pool[k] for k in ("seed", "days", "prompts")}, sort_keys=True).encode()).hexdigest()[:8]
+    return pool
+
+
+def assert_disjoint(pool: dict, avoid_gists=frozenset(), v1_topics=frozenset()) -> None:
+    """Eval shares no topic or gist with training, no gist with any earlier pool, no topic with v1; every request is unique."""
+    by = {s: [p for p in pool["prompts"] if p["split"] == s] for s in ("train", "eval")}
+    assert len({p["id"] for p in pool["prompts"]}) == len(pool["prompts"]), "duplicate id"
+    assert len({prompt_key(p) for p in pool["prompts"]}) == len(pool["prompts"]), "two prompts are the same request"
+    assert not {subject(p) for p in by["train"]} & {subject(p) for p in by["eval"]}, "an eval topic or gist is in the training pool"
+    assert not {p["gist"] for p in by["eval"] if p["gist"]} & set(avoid_gists), "an eval gist is in an earlier pool"
+    assert not {p["topic"] for p in by["eval"] if p["topic"]} & set(v1_topics), "an eval topic is one of topics-v1"
+    for s, prompts in by.items():
+        assert all(p["topic"] or p["gist"] for p in prompts) and all(not (p["topic"] and p["gist"]) for p in prompts), "every bit needs one subject"
+        assert sum(p["half"] == "topic" for p in prompts) * 2 == len(prompts), f"the {s} split is not half topics"
+    ages = {(p["topic"], p["context"]["age"]) for p in pool["prompts"] if p.get("adult")}
+    assert all(a in app_material.STANDARD_AGES for _, a in ages), "an adult topic sits in a teen room"
+
+
+def with_hints(pool: dict, enabled: bool) -> dict:
+    """The pool a write run uses: with `enabled`, each training prompt carries its opener hint text, else none (the pool on disk
+    holds only the hint's index, so the same frozen pool serves both modes)."""
+    out = dict(pool)
+    out["prompts"] = [{**p, "hint": opener_hint_text(p["hint_i"]) if enabled and p.get("hint_i") is not None else None} for p in pool["prompts"]]
+    return out
+
+
+def hint_mode(root: pathlib.Path, split: str, writer: str) -> set[bool]:
+    """Whether the bits already written in this folder used a hint: {True}, {False}, both (a mixed folder) or empty."""
+    folder = root / "bits" / dp.bits_folder(split, writer)
+    recs = (dp._read(f) for f in sorted(folder.glob("*.json"))) if folder.exists() else ()
+    return {r.get("hint") is not None for r in recs if r}
+
+
+def ensure_pool(root: pathlib.Path | None = None, headlines: dict | None = None, rebuild: bool = False) -> dict:
+    root = root or DATA
+    existing = None if rebuild else dp._read(dp.pool_path(root))
+    if existing is not None:
+        return existing
+    if rebuild and (root / "bits").exists():
+        raise SystemExit("bits are already written for this pool: move data/dpo-s2 aside before rebuilding")
+    rec = headlines or dp._read(root / "headlines.json")
+    if rec is None:
+        raise SystemExit("run `python -m sim.s2_data headlines` first")
+    v1 = {t for t, _, _ in app_material.load_topics("topics-v1")}
+    pool = build_pool(rec, app_material.load_topics(LIST_ID), avoid_gists=earlier_gists(), v1_topics=v1)
+    dp._write(dp.pool_path(root), pool)
+    return pool
+
+
+# --- export with caps ----------------------------------------------------------------------------------------------------
+STEM_CAP = 0.05  # per opener stem, share of rows (the user, 2026-12-01)
+TOPIC_CAP = 0.05  # per topic or gist, a safety net
+CURLY = dt.CURLY
+WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+
+
+MOJIBAKE = (("â€™", "'"), ("â€˜", "'"), ("�", "'"))  # a curly apostrophe read as cp1252, or lost
+
+
+def fold(word: str) -> str:
+    """A crude verb-inflection fold (noticed, notices, notice -> "notic"; watch, watched -> "watch"), so one opener is one stem.
+    Applied to both stem words; it shortens some words ("always" -> "alway"), which only the stem table shows."""
+    if "'" in word:  # a contraction ("i've", "don't") is not an inflection
+        return word
+    for suffix, minimum in (("ing", 6), ("ed", 5), ("es", 5), ("s", 5)):
+        if len(word) >= minimum and word.endswith(suffix) and not word.endswith("ss"):
+            word = word[:-len(suffix)]
+            break
+    return word[:-1] if len(word) > 3 and word.endswith("e") else word
+
+
+def stem(line: str) -> str:
+    """The opener stem: first two words of line 1, lowercased, quotes straightened, punctuation ignored, each word with its
+    verb inflection folded ("I'm a", "i just", "i notic"). A mojibake or replacement character inside a word ("i�ve") is
+    read as the apostrophe it replaced. Judgment call, not measured: the fold rules (the user asked for notice/noticed, watch/watched)."""
+    text = str(line)
+    for bad, good in MOJIBAKE:
+        text = text.replace(bad, good)
+    return " ".join(fold(w) for w in WORD.findall(text.translate(CURLY).lower())[:2])
+
+
+def candidates(rows: list[dict], bits: dict[str, tuple[dict, dict]]) -> list[dict]:
+    """Per bit in pool order: its usable threads in Haiku's rank order (most wins, fewest losses, lowest index), each with its
+    opener stem and stored reply. Usable: clean, labelled with at least one win, not garbled, a reply stored."""
+    scores = dt.thread_scores(rows)
+    out = []
+    for bit, (p, rec) in bits.items():
+        ranked = sorted(((k, v) for k, v in scores.get(bit, {}).items() if v[0] > 0), key=lambda kv: (-kv[1][0], kv[1][1], kv[0]))
+        threads = []
+        for k, _ in ranked:
+            t = rec["threads"][k]
+            if t.get("safe") and not dt.garbled(t) and dt.reply_text(t) is not None:
+                threads.append({"k": k, "stem": stem(t["lines"][0]), "line1": t["lines"][0], "raw": dt.reply_text(t)})
+        out.append({"id": bit, "subject": subject(p), "threads": threads, "request": rec["request"], "hint_i": rec.get("hint_i")})
+    return out
+
+
+def _greedy(cands: list[dict], limit: int) -> tuple[list[tuple[dict, dict]], dict]:
+    stems, subjects = collections.Counter(), collections.Counter()
+    chosen, dropped = [], collections.Counter()
+    for c in cands:
+        if not c["threads"]:
+            dropped["no usable thread"] += 1
+        elif subjects[c["subject"]] >= limit:
+            dropped["topic cap"] += 1
+        else:
+            for t in c["threads"]:
+                if stems[t["stem"]] < limit:
+                    chosen.append((c, t))
+                    stems[t["stem"]] += 1
+                    subjects[c["subject"]] += 1
+                    break
+            else:
+                dropped["stem cap"] += 1
+    return chosen, dict(dropped)
+
+
+def select(cands: list[dict], stem_cap: float = STEM_CAP, topic_cap: float = TOPIC_CAP) -> tuple[list[tuple[dict, dict]], dict]:
+    """The rows: greedy in pool order, each bit's best thread unless its stem is at the limit, then its next-best, else the bit is
+    dropped. The limit starts at cap times the bits and is lowered until no stem or topic is over its cap of the rows that
+    survive (survivors are fewer than bits, so one pass can leave a share just over the cap)."""
+    cap = min(stem_cap, topic_cap)
+    limit = max(1, math.floor(max(stem_cap, topic_cap) * len([c for c in cands if c["threads"]])))
+    while True:
+        chosen, dropped = _greedy(cands, limit)
+        n = len(chosen)
+        top_stem = max(collections.Counter(t["stem"] for _, t in chosen).values(), default=0)
+        top_subject = max(collections.Counter(c["subject"] for c, _ in chosen).values(), default=0)
+        if n == 0 or (top_stem <= stem_cap * n and top_subject <= topic_cap * n) or limit == 1:
+            return chosen, {"dropped": dropped, "limit": limit, "cap": cap}
+        limit -= 1
+
+
+def hardware_share(lines: list[str]) -> float:
+    """Share of first lines with a hardware word (Exp 33's word list, `sim.material.HARDWARE_WORDS`). An upper-bound word
+    count, not Exp 33's Haiku judgement: it flags "data" or "power" used in any sense."""
+    return sum(bool(HARDWARE_WORDS.search(x)) for x in lines) / len(lines) if lines else 0.0
+
+
+def tables(chosen: list[tuple[dict, dict]], top: int = 12) -> dict:
+    n = len(chosen) or 1
+    stems = collections.Counter(t["stem"] for _, t in chosen)
+    subjects = collections.Counter(c["subject"] for c, _ in chosen)
+    return {"stems": [(s, k, k / n) for s, k in stems.most_common(top)], "topics": [(s[:60], k, k / n) for s, k in subjects.most_common(top)],
+            "distinct_stems": len(stems), "distinct_subjects": len(subjects)}
+
+
+def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path | None = None, out=print) -> dict:
+    root, d = root or DATA, out_dir or TRAIN_OUT
+    pool = dp._read(dp.pool_path(root))
+    if pool is None:
+        raise SystemExit("run `python -m sim.s2_data pool` first")
+    path = dt.label_file(root, "train", writer)
+    if not path.exists():
+        raise SystemExit(f"no labels at {path}: run `label` first")
+    rows = dt.read_jsonl(path)
+    summary = dt.label_summary(rows)
+    if summary["missing"]:
+        raise SystemExit(f"{summary['missing']} pairs are not labelled yet: rerun `label` until none is missing")
+    bits = {p["id"]: (p, rec) for p, rec in dt.written_bits("train", writer, pool, root)}
+    cands = candidates(rows, bits)
+    chosen, report = select(cands)
+    sft = [{"id": c["id"], "prompt": dt.split_request(c["request"]), "completion": t["raw"]} for c, t in chosen]
+    if any("opening_style" in m["content"] for r in sft for m in r["prompt"]):
+        raise SystemExit("an exported prompt contains the opener hint: the stored request must be the plain live prompt")
+    modes = {rec.get("hint") is not None for _, rec in bits.values()}
+    dt.write_jsonl(d / SFT_FILE, sft)
+    evals = [p for p in pool["prompts"] if p["split"] == "eval"]
+    dt.write_jsonl(d / EVAL_FILE, evals)
+    t = tables(chosen)
+    manifest = {"writer": writer, "pool_digest": pool["digest"], "labels_digest": dt.sha(path), "labels": summary,
+                "rule": dt.RULE_SFT + "; then the opener-stem and topic caps (see sim/s2_data.py)", "stem_cap": STEM_CAP, "topic_cap": TOPIC_CAP,
+                "bits_written": len(bits), "bits_with_a_usable_thread": sum(bool(c["threads"]) for c in cands), "rows": len(sft),
+                "limit": report["limit"], "dropped": report["dropped"], "distinct_stems": t["distinct_stems"],
+                "distinct_subjects": t["distinct_subjects"], "top_stems": t["stems"], "top_subjects": t["topics"],
+                "hardware_share_first_lines": hardware_share([t["line1"] for _, t in chosen]),
+                "opener_hint": {"used": modes == {True}, "mixed": len(modes) > 1, "list_id": HINTS_ID, "hints": list(OPENER_HINTS),
+                                "row_hint": {c["id"]: c["hint_i"] for c, _ in chosen},
+                                "note": "generation only; the exported prompts are the plain live prompt (context distillation)"},
+                "eval_prompts": len(evals),
+                "files": {SFT_FILE: {"rows": len(sft), "sha8": dt.sha(d / SFT_FILE)}, EVAL_FILE: {"rows": len(evals), "sha8": dt.sha(d / EVAL_FILE)}}}
+    dp._write(d / MANIFEST_FILE, manifest)
+    out(f"{len(sft)} rows from {len(bits)} bits; dropped {report['dropped']}; limit {report['limit']}")
+    out("stems (stem, rows, share): " + "; ".join(f"{s} {k} {x:.1%}" for s, k, x in t["stems"]))
+    out("topics (subject, rows, share): " + "; ".join(f"{s} {k} {x:.1%}" for s, k, x in t["topics"]))
+    out("now `python -m sim.s2_data gate --record`")
+    return manifest
+
+
+# --- the data gate -------------------------------------------------------------------------------------------------------
+# Proposed, the user confirms (D-132). Not in force until they say so; `gate` prints pass or fail against these.
+BARS = {"rows_min": 1200, "stem_share_max": STEM_CAP, "top4_share_max": 0.20, "hardware_share_max": 0.15}
+
+
+def first_line(completion: str) -> str:
+    return generate.parse(completion)[1][0]
+
+
+def gate_numbers(rows: list[dict]) -> dict:
+    """Numbers over the exported rows' first lines."""
+    lines = [first_line(r["completion"]) for r in rows]
+    n = len(lines)
+    stems = collections.Counter(stem(x) for x in lines).most_common()
+    return {"rows": n, "distinct_stems": len(stems), "max_stem": stems[0][0] if stems else None,
+            "max_stem_share": stems[0][1] / n if n else None, "top4_share": sum(k for _, k in stems[:4]) / n if n else None,
+            "hardware_share": hardware_share(lines), "top_stems": [(s, k) for s, k in stems[:8]]}
+
+
+def verdict(nums: dict) -> dict:
+    checks = {"rows": nums["rows"] >= BARS["rows_min"],
+              "max_stem_share": nums["max_stem_share"] is not None and nums["max_stem_share"] <= BARS["stem_share_max"] + 1e-9,
+              "top4_share": nums["top4_share"] is not None and nums["top4_share"] <= BARS["top4_share_max"] + 1e-9}
+    # reported beside the gate, not part of it until the user says so
+    return {"checks": checks, "passes": all(checks.values()), "hardware_ok": nums["hardware_share"] <= BARS["hardware_share_max"]}
+
+
+def score(d: pathlib.Path | None = None) -> dict:
+    d = d or TRAIN_OUT
+    path = d / SFT_FILE
+    if not path.exists():
+        raise SystemExit(f"no {path}: run `export` first")
+    nums = gate_numbers(dt.read_jsonl(path))
+    manifest = dp._read(d / MANIFEST_FILE) or {}
+    return {**nums, **verdict(nums), "bars": BARS, "bars_status": "proposed, the user confirms",
+            "dropped": manifest.get("dropped"), "bits_with_a_usable_thread": manifest.get("bits_with_a_usable_thread"),
+            "sft_sha8": dt.sha(path)}
+
+
+def run(sft_sha8: str = "") -> dict:
+    """Exp 44's data record (the param pins the exported file it was scored on). Numbers only, no text."""
+    return score()
+
+
+def stored() -> dict | None:
+    path = cache.METRICS / f"{NAME}.json"
+    return json.loads(path.read_text())["results"] if path.exists() else None
+
+
+def table(res: dict) -> str:
+    c = res["checks"]
+    mark = lambda ok: "pass" if ok else "FAIL"  # noqa: E731
+    return "\n".join([
+        "| Check | Result | Bar (proposed) |", "|---|---|---|",
+        f"| Rows | {res['rows']} | at least {BARS['rows_min']}: {mark(c['rows'])} |",
+        f"| Commonest opener stem | {res['max_stem']!r} {res['max_stem_share']:.1%} | at most {BARS['stem_share_max']:.0%}: {mark(c['max_stem_share'])} |",
+        f"| Four commonest stems together | {res['top4_share']:.1%} | at most {BARS['top4_share_max']:.0%}: {mark(c['top4_share'])} |",
+        f"| First lines with a hardware word (beside the gate) | {res['hardware_share']:.1%} | at most {BARS['hardware_share_max']:.0%}: {mark(res['hardware_ok'])} |",
+        f"| Gate | {'PASS' if res['passes'] else 'FAIL'} | |"])
+
+
+# --- commands ------------------------------------------------------------------------------------------------------------
+
+def _safety_client():
+    return llm.from_env(generate.FILTER_TIMING[0], role="safety_check", retries=generate.FILTER_RETRIES, deadline_s=generate.FILTER_TIMING[1])
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("command", choices=("headlines", "pool", "write", "topup", "label", "export", "gate"))
+    ap.add_argument("--env-file")
+    ap.add_argument("--days", type=int, default=HEADLINE_DAYS)
+    ap.add_argument("--writer", default=WRITER)
+    ap.add_argument("--split", choices=("train", "eval"), default="train")
+    ap.add_argument("--n", type=int, help="write: stop after this many new bits")
+    ap.add_argument("--opener-hint", action="store_true", help="write, topup: ask each bit to open in an assigned style (generation only; the exported prompt stays plain)")
+    ap.add_argument("--limit", type=int, help="label: at most this many calls")
+    ap.add_argument("--workers", type=int, default=4, help="label: parallel Haiku calls (never more than 4 on the laptop)")
+    ap.add_argument("--teach-root", help="label: where the user's ranking is (default data/dpo; from a worktree, the main checkout's)")
+    ap.add_argument("--rebuild", action="store_true", help="pool: replace the frozen pool (refused once bits exist)")
+    ap.add_argument("--record", action="store_true", help="gate: save the numbers as reports/metrics/s2_data.json")
+    a = ap.parse_args()
+    if a.env_file:
+        from dotenv import load_dotenv
+        if not pathlib.Path(a.env_file).is_file():
+            raise SystemExit(f"--env-file {a.env_file} not found; from a worktree use the main checkout's backend/.env")
+        load_dotenv(a.env_file, override=True)
+    os.environ.setdefault("JOKE_WRITER_PROVIDER", "ollama")
+    if a.workers > 4:
+        raise SystemExit("at most 4 workers on this laptop")
+    if a.command == "headlines":
+        client = _safety_client()
+        rec = build_headlines(app_tonight.http_get, client, client, a.days)
+        dp._write(DATA / "headlines.json", rec)
+        r = rec["report"]
+        print(f"{r['fetched']} headlines -> {r['kept']} gists ({GIST_VERSION}); dropped {r['dropped_by_category']}, name check {r['rejected_by_name_check']}, "
+              f"safety {r['rejected_by_safety']}, too long {r['dropped_too_long']}, duplicate {r['duplicate']}; errors {len(rec['errors'])}")
+        if r["kept"] < MIN_GISTS:
+            print(f"WARNING: fewer than the {MIN_GISTS} gists the pool needs")
+        return
+    if a.command == "pool":
+        pool = ensure_pool(rebuild=a.rebuild)
+        print(f"pool {pool['digest']}: {collections.Counter((p['split'], p['half']) for p in pool['prompts'])}")
+        return
+    if a.command in ("write", "topup"):
+        pool = ensure_pool()
+        client = generate.writer_client(a.writer)
+        seen = hint_mode(DATA, a.split, client.model)
+        if seen and seen != {a.opener_hint}:
+            raise SystemExit(f"bits in this folder were written {'with' if True in seen else 'without'} the opener hint "
+                             f"{'(and some without)' if len(seen) > 1 else ''}: use the same flag, or move data/dpo-s2/bits aside first")
+        pool = with_hints(pool, a.opener_hint)
+        if not getattr(client, "local", False):
+            raise SystemExit("the writer is local: set JOKE_WRITER_PROVIDER=ollama")
+        print(f"Writer {client.model}, bits in data/dpo-s2/bits/{dp.bits_folder(a.split, client.model)}/. Not during a live show. Ctrl-C is safe.", flush=True)
+        generate.warm_up(generate.ThreadGenerator(client))
+        live_safety = generate.LiveSafety(_safety_client())
+        try:
+            if a.command == "topup":
+                print(f"added {dp.topup(a.split, client, live_safety, pool, root=DATA)} batches")
+            else:
+                print(f"wrote {dp.write(a.split, client, live_safety, pool, root=DATA, n=a.n)} new bits")
+        except KeyboardInterrupt:
+            raise SystemExit("stopped; finished bits are saved, rerun to resume")
+        return
+    if a.command == "label":
+        pool = ensure_pool()
+        _, _, pairs = dp.need_pairs(pathlib.Path(a.teach_root) if a.teach_root else None)
+        dt.label_all(dt.make_label_client(), "train", a.writer, pairs, pool, root=DATA, workers=a.workers, limit=a.limit)
+        return
+    if a.command == "export":
+        export(a.writer)
+        return
+    res = score()
+    if a.record:
+        res = cache.run_or_load(NAME, run, rerun=True, sft_sha8=res["sft_sha8"])
+    print(table(res))
+
+
+if __name__ == "__main__":
+    main()
