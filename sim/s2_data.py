@@ -158,16 +158,42 @@ def collect_headlines(get, days: int = HEADLINE_DAYS, per_query: int = PER_QUERY
     return out, errors
 
 
+RESCUE_BATCH = 25  # flagged gists per rescue call, so one reply stays inside the safety client's deadline
+
+
+def rescue_flagged(flagged: list[tuple], client, errors: list[str]) -> list[dict[str, str] | None]:
+    """Haiku types every word the rule-level name check flagged (D-128's `rescue_types`), in batches; a batch that fails stays
+    rejected (None per gist) and is logged, never kept on trust."""
+    typed: list[dict[str, str] | None] = []
+    for start in range(0, len(flagged), RESCUE_BATCH):
+        batch = flagged[start:start + RESCUE_BATCH]
+        print(f"[rescue] {start + len(batch)} of {len(flagged)}", file=sys.stderr, flush=True)
+        try:
+            typed += app_tonight.rescue_types([(headline, gist, hits) for gist, _, _, headline, hits in batch], client)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"rescue {start}-{start + len(batch) - 1}: {type(e).__name__}: {e}"[:300])
+            typed += [None] * len(batch)
+    return typed
+
+
 def build_headlines(get, condense_client, safety_client, days: int = HEADLINE_DAYS, now: datetime.datetime | None = None,
-                    headlines: list[str] | None = None) -> dict:
+                    headlines: list[str] | None = None, rescue: bool = True) -> dict:
     """The gist-v2 stock for training: {gists, keep, people, market, report, rejected, errors, ...}. Death, disaster, crime and war
     are dropped; then the rule-level name check and the safety check (strictest age), exactly as the live fetch does. No approval
-    step: this text is never played to anyone."""
+    step: this text is never played to anyone.
+
+    `rescue` (D-132, on here whatever the live `TONIGHT_RESCUE` says; the live default stays off until Exp 42): a gist the name check
+    alone rejects gets its flagged words typed by Haiku (D-128), and a word typed org, product, place or event that is in both the
+    headline and the gist joins the gist's keep list, so the show's per-line name check allows it for that bit. Demonyms and other
+    protected words are never rescued (`app.tonight.rescued_words`)."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     out = {"gist_version": GIST_VERSION, "fetched_at": now.isoformat(timespec="seconds"), "days": days, "market": None,
            "gists": [], "keep": {}, "people": {}, "errors": [], "rejected": [],
            "report": {"fetched": 0, "dropped_by_category": {c: 0 for c in app_tonight.CATEGORIES}, "dropped_no_gist": 0,
-                      "dropped_too_long": 0, "duplicate": 0, "rejected_by_name_check": 0, "rejected_by_safety": 0, "kept": 0}}
+                      "dropped_too_long": 0, "duplicate": 0, "rejected_by_name_check": 0, "rejected_by_safety": 0, "kept": 0,
+                      "name_flagged": 0, "rescued_by_rescue": 0, "still_rejected_words": []}}
+    if rescue:
+        out["rescue"], out["rescued"] = app_tonight.RESCUE_VERSION, []
     try:
         out["market"] = app_tonight.parse_market(app_tonight._get_retrying(get, app_tonight.MARKET_URL))["line"]
     except Exception as e:  # noqa: BLE001 - no market line only drops the line from the prompts
@@ -189,7 +215,8 @@ def build_headlines(get, condense_client, safety_client, days: int = HEADLINE_DA
     survivors: list[str] = []
     keeps: dict[str, list[str]] = {}
     peoples: dict[str, list[str]] = {}
-    for item in pairs:
+    flagged: list[tuple] = []  # (gist, keep, people, headline, hits): rejected by the name check alone, a rescue candidate
+    for item, headline in zip(pairs, headlines):
         if item is None:
             continue
         category, gist, keep, people = item
@@ -202,13 +229,34 @@ def build_headlines(get, condense_client, safety_client, days: int = HEADLINE_DA
             report["dropped_too_long"] += 1
             out["rejected"].append({"gist": gist, "reason": "too_long"})
         elif hits := app_tonight.name_hits(gist, app_tonight.caps_tokens(keep), frozenset(people)):
-            report["rejected_by_name_check"] += 1
-            out["rejected"].append({"gist": gist, "reason": f"name:{hits[0]}"})
+            flagged.append((gist, keep, people, headline, hits))
         elif gist in survivors:
             report["duplicate"] += 1
         else:
             survivors.append(gist)
             keeps[gist], peoples[gist] = keep, people
+    report["name_flagged"] = len(flagged)
+    typed = rescue_flagged(flagged, condense_client, out["errors"]) if rescue and flagged else [None] * len(flagged)
+    still = collections.Counter()
+    for (gist, keep, people, headline, hits), types in zip(flagged, typed):
+        if types is not None:
+            words, figures = app_tonight.rescued_words(gist, headline, types)
+            keep2, people2 = keep + [w for w in words if w not in keep], people + [x for x in figures if x not in people]
+            rest = app_tonight.name_hits(gist, app_tonight.caps_tokens(keep2), frozenset(people2))
+            if not rest:
+                if gist in survivors:
+                    report["duplicate"] += 1
+                else:
+                    survivors.append(gist)
+                    keeps[gist], peoples[gist] = keep2, people2
+                    report["rescued_by_rescue"] += 1
+                    out["rescued"].append({"gist": gist, "words": words + figures})
+                continue
+            hits = rest
+        report["rejected_by_name_check"] += 1
+        still.update(hits)
+        out["rejected"].append({"gist": gist, "reason": f"name:{hits[0]}"})
+    report["still_rejected_words"] = still.most_common(15)
     print(f"[safety] checking {len(survivors)} gists", file=sys.stderr, flush=True)
     verdicts = app_tonight.vet(survivors, safety_client, allow_caps=app_tonight.caps_tokens(n for g in survivors for n in keeps[g]),
                                allow_people=frozenset(n for g in survivors for n in peoples[g]))
@@ -535,6 +583,41 @@ def hardware_share(lines: list[str]) -> float:
     return sum(bool(HARDWARE_WORDS.search(x)) for x in lines) / len(lines) if lines else 0.0
 
 
+VAL_SHARE = 0.05
+VAL_MIN_ROWS = 60  # "about 5% of rows, at least 60": judgment call, not measured
+VAL_MAX_SHARE = 0.20  # a small export never gives a fifth of its bits or more to validation
+
+
+def val_file_for(sft_file: str) -> str:
+    return sft_file.replace(".jsonl", "_val.jsonl")
+
+
+def split_val(cands: list[dict], passes=None, n_rows: int | None = None, seed: str = SEED) -> tuple[list[dict], list[tuple[dict, dict]]]:
+    """(training candidates, validation rows). Whole subjects (a topic or a gist) go to validation, in a seeded order, until it holds
+    about 5% of the rows the export would have (at least 60, never more than a fifth of the usable bits), so no subject is in both
+    sets. A validation bit takes its best thread that passes the filter, with no caps: it only measures loss, it teaches nothing.
+    The caps and the gate are computed on the training candidates alone."""
+    usable = [c for c in cands if c["threads"]]
+    target = min(max(VAL_MIN_ROWS, math.ceil(VAL_SHARE * (n_rows if n_rows is not None else len(usable)))), int(VAL_MAX_SHARE * len(usable)))
+    if target <= 0:
+        return cands, []
+    by_subject: dict[str, list[dict]] = {}
+    for c in usable:
+        by_subject.setdefault(c["subject"], []).append(c)
+    order = sorted(by_subject)
+    random.Random(f"{seed}:val").shuffle(order)
+    held, val = set(), []
+    for subj in order:
+        if len(val) >= target:
+            break
+        held.add(subj)
+        for c in by_subject[subj]:
+            t = next((t for t in c["threads"] if passes is None or passes(c, t)), None)
+            if t is not None:
+                val.append((c, t))
+    return [c for c in cands if c["subject"] not in held], val
+
+
 def tables(chosen: list[tuple[dict, dict]], top: int = 12) -> dict:
     n = len(chosen) or 1
     stems = collections.Counter(t["stem"] for _, t in chosen)
@@ -560,12 +643,23 @@ def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path 
         raise SystemExit(f"{summary['missing']} pairs are not labelled yet: rerun `label` until none is missing")
     bits = {p["id"]: (p, rec) for p, rec in dt.written_bits("train", writer, pool, root)}
     cands = candidates(rows, bits)
-    chosen, report = select(cands, passes=passes)
+    n_all = len(select(cands, passes=passes)[0])  # the size the whole export would have, to size the validation split
+    train_cands, val_pairs = split_val(cands, passes, n_all)
+    chosen, report = select(train_cands, passes=passes)
     sft = [{"id": c["id"], "prompt": dt.split_request(c["request"]), "completion": t["raw"]} for c, t in chosen]
-    if any("opening_style" in m["content"] for r in sft for m in r["prompt"]):
+    val = [{"id": c["id"], "prompt": dt.split_request(c["request"]), "completion": t["raw"]} for c, t in val_pairs]
+    if any("opening_style" in m["content"] for r in sft + val for m in r["prompt"]):
         raise SystemExit("an exported prompt contains the opener hint: the stored request must be the plain live prompt")
     modes = {rec.get("hint") is not None for _, rec in bits.values()}
     dt.write_jsonl(d / sft_file, sft)
+    val_file = val_file_for(sft_file)
+    if val:
+        dt.write_jsonl(d / val_file, val)
+    elif (d / val_file).exists():
+        (d / val_file).unlink()  # a stale file from an earlier export must not be trained against
+    subjects_train = {c["subject"] for c, _ in chosen}
+    subjects_val = {c["subject"] for c, _ in val_pairs}
+    assert not subjects_train & subjects_val, "a subject is in both the training and the validation rows"
     evals = [p for p in pool["prompts"] if p["split"] == "eval"]
     dt.write_jsonl(d / EVAL_FILE, evals)
     t = tables(chosen)
@@ -578,6 +672,9 @@ def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path 
                 "opener_hint": {"used": modes == {True}, "mixed": len(modes) > 1, "list_id": HINTS_ID, "hints": list(OPENER_HINTS),
                                 "row_hint": {c["id"]: c["hint_i"] for c, _ in chosen},
                                 "note": "generation only; the exported prompts are the plain live prompt (context distillation)"},
+                "validation": {"file": val_file if val else None, "rows": len(val), "subjects": len(subjects_val), "sha8": dt.sha(d / val_file) if val else None,
+                               "train_rows": len(sft), "share": len(val) / (len(val) + len(sft)) if val else 0.0,
+                               "rule": "whole subjects held out in a seeded order until about 5% of rows (at least 60); best passing thread, no caps"},
                 "eval_prompts": len(evals),
                 "filter": {"used": True, **extra()} if extra else {"used": False},
                 "files": {sft_file: {"rows": len(sft), "sha8": dt.sha(d / sft_file)}, EVAL_FILE: {"rows": len(evals), "sha8": dt.sha(d / EVAL_FILE)}}}
@@ -665,6 +762,15 @@ def _safety_client():
     return llm.from_env(generate.FILTER_TIMING[0], role="safety_check", retries=generate.FILTER_RETRIES, deadline_s=generate.FILTER_TIMING[1])
 
 
+def refetch_guard(root: pathlib.Path, rebuild: bool) -> None:
+    """`headlines` never overwrites the stock the pool was built from without `--rebuild`, and never once bits are written."""
+    target = root / "headlines.json"
+    if target.exists() and not rebuild:
+        raise SystemExit(f"{target} exists: `headlines --rebuild` refetches it (then `pool --rebuild` builds the pool from it)")
+    if rebuild and (root / "bits").exists():
+        raise SystemExit("bits are already written for the pool built from these headlines: move data/dpo-s2 aside before refetching")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=("headlines", "pool", "write", "topup", "label", "export", "gate"))
@@ -677,7 +783,7 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="label: at most this many calls")
     ap.add_argument("--workers", type=int, default=4, help="label: parallel Haiku calls (never more than 4 on the laptop)")
     ap.add_argument("--teach-root", help="label: where the user's ranking is (default data/dpo; from a worktree, the main checkout's)")
-    ap.add_argument("--rebuild", action="store_true", help="pool: replace the frozen pool (refused once bits exist)")
+    ap.add_argument("--rebuild", action="store_true", help="pool: replace the frozen pool; headlines: refetch (both refused once bits exist)")
     ap.add_argument("--record", action="store_true", help="gate: save the numbers as reports/metrics/s2_data.json")
     ap.add_argument("--extend", type=int, help="pool: grow the frozen training split by this many bits (even); then write and label the new ones")
     ap.add_argument("--funny", action="store_true", help="gate: score the filtered export (sft_S2_funny.jsonl) instead of the unfiltered one")
@@ -691,12 +797,17 @@ def main() -> None:
     if a.workers > 4:
         raise SystemExit("at most 4 workers on this laptop")
     if a.command == "headlines":
+        refetch_guard(DATA, a.rebuild)
         client = _safety_client()
         rec = build_headlines(app_tonight.http_get, client, client, a.days)
         dp._write(DATA / "headlines.json", rec)
         r = rec["report"]
         print(f"{r['fetched']} headlines -> {r['kept']} gists ({GIST_VERSION}); dropped {r['dropped_by_category']}, name check {r['rejected_by_name_check']}, "
               f"safety {r['rejected_by_safety']}, too long {r['dropped_too_long']}, duplicate {r['duplicate']}; errors {len(rec['errors'])}")
+        print(f"name check: {r['name_flagged']} flagged; rescue (always on here) kept {r['rescued_by_rescue']}; still rejected "
+              f"{r['rejected_by_name_check']}; top still-rejected words {r['still_rejected_words']}")
+        if a.rebuild and dp._read(dp.pool_path(DATA)) is not None:
+            print("a pool exists from the old headlines: run `python -m sim.s2_data pool --rebuild` to build it from these")
         if r["kept"] < MIN_GISTS:
             print(f"WARNING: fewer than the {MIN_GISTS} gists the pool needs")
         return

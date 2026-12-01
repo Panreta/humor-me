@@ -466,3 +466,160 @@ def test_gist_v2_keeps_show_and_band_names_written_in_the_headline_only():
                                    "keep": [{"name": "Stranger Things", "type": "product"}]}]})
     [(_, _, keep, people)] = s2.parse_condensed(reply, 1, [head])
     assert keep == ["Stranger Things"] and people == []
+
+
+# --- the name rescue in the training fetch (D-132) -----------------------------------------------------------------------
+
+class RescueFake:
+    """One fake for the three Haiku roles, told apart by system prompt: gist-v2 condense (`gists`: headline -> gist), the D-128 rescue
+    (`types`: word -> type) and the safety check (every id ok)."""
+
+    def __init__(self, gists, types, boom_rescue=False):
+        self.gists, self.types, self.boom, self.rescue_calls = gists, types, boom_rescue, 0
+
+    def chat(self, system, user, *, json_reply=False, temperature=0.0, validate=None, deadline_s=None):
+        if system == s2.CONDENSE_SYSTEM:
+            return json.dumps({"items": [{"id": it["id"], "category": "none", "gist": self.gists[it["headline"]], "keep": []} for it in json.loads(user)]})
+        if system == tonight.RESCUE_SYSTEM:
+            self.rescue_calls += 1
+            if self.boom:
+                raise RuntimeError("down")
+            return json.dumps({"items": [{"id": it["id"], "words": [{"word": w, "type": self.types.get(w, "other")} for w in it["words"]]}
+                                         for it in json.loads(user)]})
+        return json.dumps({"verdicts": [{"id": i, "ok": True, "reason": "fine"} for i in range(len(json.loads(user)))]})
+
+
+HEADS = {"Retailer opens Fashion Week with a runway show": "a retailer opens Fashion Week with a runway show. It is odd.",
+         "Chinese company ships phone": "a Chinese company ships a new phone. It is fast.",
+         "Pakistani cricket team wins a match": "a Pakistani cricket team wins a match. It is close.",
+         "German bakery opens in Georgia": "a German bakery opens in Georgia. It sells bread.",
+         "Catholic festival returns to Rome": "a Catholic festival returns to Rome. It is old."}
+TYPES = {"Fashion": "event", "Week": "event", "Chinese": "org", "Pakistani": "place", "German": "place", "Georgia": "place",
+         "Catholic": "place", "Rome": "place"}
+
+
+def test_the_rescue_keeps_ordinary_capitalised_words_and_never_a_nationality_or_religion():
+    fake = RescueFake(HEADS, TYPES)
+    out = s2.build_headlines(lambda url, timeout=0: "<html/>", fake, fake, headlines=list(HEADS))
+    assert out["gists"] == ["a retailer opens Fashion Week with a runway show. It is odd."]
+    assert set(out["keep"][out["gists"][0]]) == {"Fashion", "Week"}, "rescued words join the gist's keep list"
+    r = out["report"]
+    assert (r["name_flagged"], r["rescued_by_rescue"], r["rejected_by_name_check"]) == (5, 1, 4)
+    words = dict(r["still_rejected_words"])
+    assert {"Chinese", "Pakistani", "German", "Catholic"} <= set(words) and "Fashion" not in words
+    assert out["rescue"] == tonight.RESCUE_VERSION and len(out["rescued"]) == 1 and fake.rescue_calls == 1
+
+
+def test_a_word_typed_org_or_place_by_mistake_is_still_rejected_when_it_is_a_demonym():
+    words = ["Chinese", "Pakistani", "American", "German", "Muslim", "Jewish", "Catholic", "Kenyan", "Afghan", "French", "Arab", "Hispanic",
+             "Indian", "Mexican", "Japanese", "Korean", "Saudi", "Iraqi", "Cuban", "Hindu", "Sikh", "Buddhist", "Latino", "Irish", "Dutch"]
+    for w in words:
+        gist = f"a {w} bakery opens downtown"
+        for kind in ("org", "place", "event", "product"):
+            assert tonight.rescued_words(gist, f"{w} bakery opens downtown", {w: kind}) == ([], []), (w, kind)
+    assert tonight.rescued_words("a retailer opens Fashion Week", "Retailer opens Fashion Week", {"Week": "event"})[0] == ["Week"]
+
+
+def test_the_rescue_is_on_in_the_training_fetch_only_and_a_failed_rescue_rejects_rather_than_keeps(monkeypatch):
+    monkeypatch.delenv("TONIGHT_RESCUE", raising=False)
+    assert tonight.rescue_enabled() is False, "the live default stays off"
+    fake = RescueFake(HEADS, TYPES)
+    assert s2.build_headlines(lambda u, timeout=0: "x", fake, fake, headlines=list(HEADS), rescue=False)["gists"] == []
+    boom = RescueFake(HEADS, TYPES, boom_rescue=True)
+    out = s2.build_headlines(lambda u, timeout=0: "x", boom, boom, headlines=list(HEADS))
+    assert out["gists"] == [] and out["report"]["rejected_by_name_check"] == 5 and any(e.startswith("rescue") for e in out["errors"])
+
+
+def test_headlines_refuse_to_overwrite_without_rebuild_and_never_once_bits_exist(tmp_path):
+    s2.refetch_guard(tmp_path, False)
+    (tmp_path / "headlines.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        s2.refetch_guard(tmp_path, False)
+    s2.refetch_guard(tmp_path, True)
+    (tmp_path / "bits").mkdir()
+    with pytest.raises(SystemExit):
+        s2.refetch_guard(tmp_path, True)
+
+
+# --- the validation split ------------------------------------------------------------------------------------------------
+
+def vcands(n=1500, per_subject=5):
+    return [{"id": f"t{i:04d}", "subject": f"subject {i // per_subject}", "request": "r", "hint_i": None,
+             "threads": [{"k": 0, "stem": f"s{i}", "line1": "a", "lines": ["a"] * 5, "premise": "p", "raw": f"raw{i}"}]} for i in range(n)]
+
+
+def test_validation_holds_out_whole_subjects_about_5_percent_and_never_over_a_fifth():
+    cands = vcands()
+    train, val = s2.split_val(cands, None, n_rows=1000)
+    assert len(val) >= 60 and len(val) < 60 + 5 and {c["subject"] for c in train}.isdisjoint({c["subject"] for c, _ in val})
+    assert len(train) + len({c["id"] for c, _ in val}) == len(cands), "every bit is in exactly one set"
+    big = s2.split_val(cands, None, n_rows=10_000)[1]
+    assert len(big) <= 0.2 * len(cands) + 5 and len(big) >= 250, "capped at a fifth"
+    assert s2.split_val(vcands(), None, n_rows=1000)[1] == val, "seeded, so the same split every time"
+    other = s2.split_val(vcands(), None, n_rows=1000, seed="elsewhere")[1]
+    assert {c["subject"] for c, _ in other} != {c["subject"] for c, _ in val}
+
+
+def test_a_small_export_caps_validation_at_a_fifth_and_the_filter_applies_to_validation_rows():
+    train, val = s2.split_val(vcands(20, 1), None, n_rows=20)
+    assert len(val) == 4 and len(train) == 16, "a tiny export gives validation at most a fifth of its bits"
+    assert s2.split_val(vcands(4, 1), None, n_rows=4)[1] == []
+    cands = vcands()
+    asked = []
+
+    def passes(c, t):
+        asked.append(c["id"])
+        return int(c["id"][1:]) % 2 == 0
+    train, val = s2.split_val(cands, passes, n_rows=1000)
+    assert all(int(c["id"][1:]) % 2 == 0 for c, _ in val) and len(val) >= 60
+    assert len(asked) < len(cands), "only the held-out subjects' bits were asked"
+
+
+def test_export_writes_a_validation_file_with_no_subject_in_both_and_the_manifest_counts_it(tmp_path):
+    from sim import dpo_train as dt
+    from tests.test_dpo_pairs import FakeSafety
+    pool = s2.build_pool(stock(), app_material.load_topics("topics-v2"), v1_topics=s2.v1_tagged())
+    root, out = tmp_path / "s2", tmp_path / "train"
+    dp._write(dp.pool_path(root), pool)
+    client = FakeOllama().client()
+    dp.write("train", client, FakeSafety(), s2.with_hints(pool, False), root=root, n=80, out=lambda *_: None)
+    ids = [p["id"] for p in pool["prompts"] if p["split"] == "train"][:80]
+    rows = [{"bit": b, "i": 0, "j": 1, "status": "label", "winner": 0} for b in ids]
+    path = dt.label_file(root, "train", client.model)
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    m = s2.export(client.model, root=root, out_dir=out, out=lambda *_: None)
+    val, train = dt.read_jsonl(out / "sft_S2_val.jsonl"), dt.read_jsonl(out / s2.SFT_FILE)
+    by_id = {p["id"]: s2.subject(p) for p in pool["prompts"]}
+    assert val and train and {by_id[r["id"]] for r in val}.isdisjoint({by_id[r["id"]] for r in train})
+    v = m["validation"]
+    assert v["rows"] == len(val) and v["train_rows"] == len(train) and v["sha8"] == dt.sha(out / "sft_S2_val.jsonl") and v["file"] == "sft_S2_val.jsonl"
+    assert m["rows"] == len(train) and m["files"][s2.SFT_FILE]["rows"] == len(train)
+    assert s2.val_file_for(s2.SFT_FUNNY) == "sft_S2_funny_val.jsonl"
+
+
+# --- the SFT job: validation and per-epoch checkpoints -------------------------------------------------------------------
+
+def test_train_sft_takes_a_val_file_and_s_defaults_are_unchanged_without_it():
+    from explorer import train_common as tcm
+    from explorer import train_sft
+    a = train_sft.build_parser().parse_args([])
+    assert a.val is None and a.epochs == 2.0 and a.lr == 1e-4 and a.accum == 8 and a.save_steps == 25
+    b = train_sft.build_parser().parse_args(["--val", "v.jsonl", "--epochs", "4"])
+    assert b.val == "v.jsonl" and b.epochs == 4.0
+    assert tcm.eval_kwargs(False, 25) == {"save_steps": 25, "save_total_limit": 2}, "S's schedule: a save every 25 steps, the last two kept"
+    k = tcm.eval_kwargs(True)
+    assert k["eval_strategy"] == "epoch" and k["save_strategy"] == "epoch" and k["save_total_limit"] is None and k["load_best_model_at_end"] is False
+
+
+def test_the_sbatch_passes_val_and_epochs_and_the_merge_takes_a_checkpoint_folder():
+    sb = (ROOT / "explorer" / "sft_B.sbatch").read_text(encoding="utf-8")
+    assert '${VAL:+--val "$VAL"}' in sb and '${EPOCHS:+--epochs "$EPOCHS"}' in sb and '"${DATA:-' in sb
+    merge = (ROOT / "explorer" / "merge_gguf.sbatch").read_text(encoding="utf-8")
+    assert ': "${ADAPTER:?' in merge and '--adapter "$ADAPTER"' in merge, "any adapter folder, a checkpoint-N one included"
+
+
+def test_the_s2_data_folder_is_gitignored():
+    import subprocess
+    for path in ("data/dpo-s2/headlines.json", "data/dpo-s2/pool.json", "data/dpo-s2/calib/vote.json", "data/dpo/train/sft_S2.jsonl"):
+        assert subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0, f"{path} would be committed"
