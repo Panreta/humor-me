@@ -27,22 +27,44 @@ def fresh_safety_cache():
 
 # --- topics-v2 -----------------------------------------------------------------------------------------------------------
 
-def test_topics_v2_keeps_v1_adds_about_400_and_keeps_robot_life_small():
+def raw_v2():
+    return app_material._load("topics-v2", "topics")
+
+
+def test_topics_v2_has_v1_rewritten_plus_about_400_new_and_keeps_robot_life_small():
     v1 = app_material.load_topics("topics-v1")
     v2 = app_material.load_topics("topics-v2")
     names = [t for t, _, _ in v2]
-    assert names[:len(v1)] == [t for t, _, _ in v1]
     assert len(set(n.lower() for n in names)) == len(names), "a topic is listed twice"
     assert len(v2) - len(v1) >= 380
     assert {src for _, _, src in v2} == {"everyday", "robot_life"}
     assert sum(src == "robot_life" for _, _, src in v2) <= 0.15 * len(v2)
+    assert [a for _, a, _ in v2[:len(v1)]] == [a for _, a, _ in v1], "adult tags carry over"
     assert any(adult for _, adult, _ in v2) and app_material.LIST_ID == "topics-v1", "the live list must stay v1"
+
+
+def test_the_129_v1_topics_are_rewritten_tagged_and_keep_their_original_string():
+    raw, v1 = raw_v2(), app_material._load("topics-v1", "topics")
+    tagged = [r for r in raw if r.get("v1")]
+    assert len(tagged) == len(v1) == 129 and raw[:129] == tagged and not any(r.get("v1") for r in raw[129:])
+    assert [r["v1_topic"] for r in tagged] == [t["topic"] for t in v1]
+    plain = [r for r, o in zip(tagged, v1) if o.get("from", "everyday") == "everyday"]
+    assert len(plain) == 111 and all(r["topic"] != r["v1_topic"] for r in plain), "every plain v1 topic is rewritten"
+    assert s2.v1_tagged() >= {r["topic"] for r in tagged} | {r["v1_topic"] for r in tagged}
+
+
+def test_no_framing_phrase_is_over_10_percent_and_no_ending_repeats_more_than_twice():
+    names = [t for t, _, _ in app_material.load_topics("topics-v2")]
+    firsts = collections.Counter(" ".join(n.split()[:2]).lower() for n in names)
+    assert max(firsts.values()) <= 0.10 * len(names), firsts.most_common(3)
+    ends = collections.Counter(n.rsplit(sep, 1)[1] for n in names for sep in (", ", ": ") if sep in n)
+    assert max(ends.values()) <= 2, ends.most_common(3)
 
 
 def test_topics_v2_has_no_hardware_or_body_topics():
     banned = s2.HARDWARE_WORDS
-    bodies = ("weight", "diet", "fat ", "skinny", "ugly", "wrinkle", "disease", "diagnos")
-    for t, _, _ in app_material.load_topics("topics-v2")[129:]:
+    bodies = ("weight", "diet", "fat ", "skinny", "ugly", "wrinkle", "disease", "diagnos", "symptom", "sick", "cancer")
+    for t, _, _ in app_material.load_topics("topics-v2"):
         assert not banned.search(t), t
         assert not any(b in t.lower() for b in bodies), t
 
@@ -212,8 +234,7 @@ def stock(n=450):
 
 @pytest.fixture(scope="module")
 def pool():
-    v1 = {t for t, _, _ in app_material.load_topics("topics-v1")}
-    return s2.build_pool(stock(), app_material.load_topics("topics-v2"), avoid_gists={"story number 3 happens"}, v1_topics=v1)
+    return s2.build_pool(stock(), app_material.load_topics("topics-v2"), avoid_gists={"story number 3 happens"}, v1_topics=s2.v1_tagged())
 
 
 def test_pool_has_2200_train_and_60_eval_half_topics_half_gists_and_every_bit_a_subject(pool):
@@ -228,9 +249,13 @@ def test_eval_is_disjoint_from_training_earlier_gists_and_topics_v1(pool):
     ev = [p for p in pool["prompts"] if p["split"] == "eval"]
     assert not train & {s2.subject(p) for p in ev}
     assert "story number 3 happens" not in {p["gist"] for p in ev}
-    v1 = {t for t, _, _ in app_material.load_topics("topics-v1")}
-    assert not v1 & {p["topic"] for p in ev if p["topic"]}
-    s2.assert_disjoint(pool, {"story number 3 happens"}, v1)
+    tagged = s2.v1_tagged()
+    assert len(tagged) >= 129 and not tagged & {p["topic"] for p in ev if p["topic"]}, "no eval topic is a v1 topic, rewritten or not"
+    s2.assert_disjoint(pool, {"story number 3 happens"}, tagged)
+    leaked = json.loads(json.dumps(pool))
+    next(p for p in leaked["prompts"] if p["split"] == "eval" and p["topic"])["topic"] = raw_v2()[0]["topic"]
+    with pytest.raises(AssertionError):
+        s2.assert_disjoint(leaked, {"story number 3 happens"}, tagged)
 
 
 def test_disjointness_check_fires_on_a_leak(pool):
@@ -248,7 +273,7 @@ def test_adult_topics_never_reach_a_teen_room_and_the_pool_is_deterministic(pool
     adult = [p for p in pool["prompts"] if p.get("adult")]
     assert adult and all(p["context"]["age"] in app_material.STANDARD_AGES for p in adult)
     again = s2.build_pool(stock(), app_material.load_topics("topics-v2"), avoid_gists={"story number 3 happens"},
-                          v1_topics={t for t, _, _ in app_material.load_topics("topics-v1")})
+                          v1_topics=s2.v1_tagged())
     assert again["digest"] == pool["digest"]
 
 

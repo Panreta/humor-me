@@ -279,7 +279,7 @@ def earlier_gists(root: pathlib.Path | None = None) -> set[str]:
 def build_pool(rec: dict, topics: list[tuple[str, bool, str]], n_train: int = N_TRAIN, n_eval: int = N_EVAL, seed: str = SEED,
                avoid_gists: set[str] | frozenset = frozenset(), v1_topics: set[str] | frozenset = frozenset()) -> dict:
     """The frozen prompt pool: split `train` and split `eval`. Half the bits of each split take a topic, half a gist. The eval
-    split's topics are new in topics-v2 (not in v1, so none was used in Exp 33 or 34) and not adult; its gists are not in
+    split's topics are new in topics-v2 (not tagged `v1`, so no subject was used in Exp 33 or 34) and not adult; its gists are not in
     `avoid_gists`; neither appears in the training split."""
     gists = list(rec["gists"])
     if len(gists) < MIN_GISTS:
@@ -358,7 +358,7 @@ def assert_disjoint(pool: dict, avoid_gists=frozenset(), v1_topics=frozenset()) 
     assert len({prompt_key(p) for p in pool["prompts"]}) == len(pool["prompts"]), "two prompts are the same request"
     assert not {subject(p) for p in by["train"]} & {subject(p) for p in by["eval"]}, "an eval topic or gist is in the training pool"
     assert not {p["gist"] for p in by["eval"] if p["gist"]} & set(avoid_gists), "an eval gist is in an earlier pool"
-    assert not {p["topic"] for p in by["eval"] if p["topic"]} & set(v1_topics), "an eval topic is one of topics-v1"
+    assert not {p["topic"] for p in by["eval"] if p["topic"]} & set(v1_topics), "an eval topic comes from topics-v1 (rewritten or not)"
     for s, prompts in by.items():
         assert all(p["topic"] or p["gist"] for p in prompts) and all(not (p["topic"] and p["gist"]) for p in prompts), "every bit needs one subject"
         assert sum(p["half"] == "topic" for p in prompts) * 2 == len(prompts), f"the {s} split is not half topics"
@@ -381,6 +381,13 @@ def hint_mode(root: pathlib.Path, split: str, writer: str) -> set[bool]:
     return {r.get("hint") is not None for r in recs if r}
 
 
+def v1_tagged(list_id: str = LIST_ID) -> set[str]:
+    """Every topic that came from topics-v1: the rewritten entries (tagged `v1: true` in topics-v2) and their original strings. The
+    eval split must not reuse a subject from Exp 33 or 34, which used v1, so it excludes by the tag, not by exact string."""
+    raw = app_material._load(list_id, "topics")
+    return {t["topic"] for t in raw if t.get("v1")} | {t["v1_topic"] for t in raw if t.get("v1_topic")}
+
+
 def ensure_pool(root: pathlib.Path | None = None, headlines: dict | None = None, rebuild: bool = False) -> dict:
     root = root or DATA
     existing = None if rebuild else dp._read(dp.pool_path(root))
@@ -391,7 +398,7 @@ def ensure_pool(root: pathlib.Path | None = None, headlines: dict | None = None,
     rec = headlines or dp._read(root / "headlines.json")
     if rec is None:
         raise SystemExit("run `python -m sim.s2_data headlines` first")
-    v1 = {t for t, _, _ in app_material.load_topics("topics-v1")}
+    v1 = v1_tagged() | {t for t, _, _ in app_material.load_topics("topics-v1")}
     pool = build_pool(rec, app_material.load_topics(LIST_ID), avoid_gists=earlier_gists(), v1_topics=v1)
     dp._write(dp.pool_path(root), pool)
     return pool
