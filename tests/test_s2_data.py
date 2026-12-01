@@ -325,12 +325,12 @@ def test_top4_bar_is_separate_from_the_single_stem_bar():
     assert not s2.verdict(s2.gate_numbers(rows_with(stems)))["checks"]["max_stem_share"]
 
 
-def test_hardware_share_is_reported_beside_the_gate_and_does_not_decide_it():
+def test_hardware_share_over_15_percent_fails_the_gate():
     lines = ["my battery is low", "the weather is nice", "my data plan hurts", "ok then"]
     assert s2.hardware_share(lines) == 0.5
     rows = rows_with([f"w{i % 30} battery" for i in range(1500)])
     res = s2.verdict(s2.gate_numbers(rows))
-    assert res["passes"] and not res["hardware_ok"]
+    assert not res["passes"] and not res["hardware_ok"] and not res["checks"]["hardware_share"]
     assert s2.BARS["hardware_share_max"] == 0.15
 
 
@@ -428,3 +428,16 @@ def test_verb_inflections_of_one_word_are_one_stem(a, b):
 def test_folding_does_not_merge_different_openers():
     assert s2.stem("I was built") != s2.stem("I just built") and s2.stem("I just got") == "i just"
     assert s2.stem("I'm a robot") == "i'm a"
+
+
+def test_gist_v2_keeps_show_and_band_names_written_in_the_headline_only():
+    head = "Stranger Things finale breaks Netflix record as Taylor Swift cheers"
+    gist = "The Stranger Things finale breaks a viewing record. Fans of Glowbeam argue online."
+    assert s2.kept_work("Stranger Things", "product", gist, head, "none") == "Stranger Things"
+    assert s2.kept_work("Glowbeam", "product", gist, head, "none") is None, "not in the headline: invented"
+    assert s2.kept_work("Stranger Things", "product", gist, head, "crime") is None, "dark category keeps no name"
+    assert s2.kept_work("Taylor Swift", "product", gist + " Taylor Swift cheers.", head, "none") is None, "a first name is never a work"
+    reply = json.dumps({"items": [{"id": 0, "category": "none", "gist": gist,
+                                   "keep": [{"name": "Stranger Things", "type": "product"}]}]})
+    [(_, _, keep, people)] = s2.parse_condensed(reply, 1, [head])
+    assert keep == ["Stranger Things"] and people == []

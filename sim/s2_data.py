@@ -29,7 +29,7 @@ fills the cap is dropped (a safety net). A cap is a share of the final rows, so 
 Opener stem = the first two words of line 1, lowercased, quotes straightened.
 
 Gate (proposed, the user confirms): rows at least 1,200; no stem over 5% of rows; the four commonest stems at most 20% together;
-hardware words in at most 15% of first lines (reported beside the gate: topics about the robot's own parts raised hardware jokes
+hardware words in at most 15% of first lines (gates; the user confirmed 15%, 2026-12-01: topics about the robot's own parts raised hardware jokes
 in Exp 33 and 34). If too many bits drop, say so. `--opener-hint` (write, topup) is the built fallback: each bit is asked to open in an assigned style at
 generation only, the exported prompt stays plain; its default is decided after the pilot.
 """
@@ -96,13 +96,48 @@ def headline_urls(days: int = HEADLINE_DAYS) -> list[tuple[str, str]]:
     return [(q, app_tonight.TOPIC_URL.format(q=urllib.parse.quote_plus(q), days=days)) for qs in QUERIES.values() for q in qs]
 
 
+def kept_work(name, kind, gist: str, headline, category: str) -> str | None:
+    """Training only (D-132): a show, film, album, band, game or brand Haiku kept as "product" or "org" that the live
+    `kept_org` drops because it is not in KNOWN_ORGS and has no marker word. The user wants headlines with their names
+    (2026-12-01), and these lines are never played. Kept only when written verbatim in BOTH the headline and the gist (so
+    an invented name cannot get in), 1 to 5 words, no first name, no title, and the story is not death, disaster, crime
+    or war. Judgment call, not measured: a person mislabelled "product" could pass; the safety check still runs on every line."""
+    if kind not in ("org", "product") or category != "none" or not isinstance(name, str) or not isinstance(headline, str):
+        return None
+    if app_tonight.DARK.search(headline.lower()) or app_tonight.DARK.search(gist.lower()):
+        return None
+    name = re.sub(r"^[Tt]he\s+", "", " ".join(name.split()))
+    words = app_tonight.TOKEN.findall(name)
+    if not name or not words or not 1 <= len(name.split()) <= 5 or app_tonight.safety.TITLE_NAME.search(name):
+        return None
+    if any(w.removesuffix("'s").lower() in app_tonight.safety.FIRST_NAMES for w in words):
+        return None
+    found = rf"(?<![A-Za-z]){re.escape(name)}(?![A-Za-z])"
+    return name if re.search(found, headline) and re.search(found, gist) else None
+
+
+def parse_condensed(reply: str, n: int, headlines: list[str]) -> list[tuple[str, str, list[str], list[str]]]:
+    """The live parser, then `kept_work` adds the shows, films, bands and brands it dropped."""
+    base = app_tonight.parse_condensed(reply, n, headlines)
+    items = {it["id"]: it for it in json.loads(app_tonight.llm.strip_fence(reply))["items"] if isinstance(it.get("id"), int)}
+    out = []
+    for i, (cat, gist, keep, people) in enumerate(base):
+        keep = list(keep)
+        for k in items.get(i, {}).get("keep") or []:
+            if isinstance(k, dict) and (name := kept_work(k.get("name"), k.get("type"), gist, headlines[i], cat)) \
+                    and name not in keep and name not in people:
+                keep.append(name)
+        out.append((cat, gist, keep, people))
+    return out
+
+
 def condense(headlines: list[str], client) -> list[tuple[str, str, list[str], list[str]]]:
-    """gist-v2 for each headline: (category, gist, kept names, kept public figures), the same typed keep list and the same
-    `kept_*` rules as the live gist, so the safety name check allows exactly what it allows live."""
+    """gist-v2 for each headline: (category, gist, kept names, kept public figures): the live typed keep list and `kept_*`
+    rules plus `kept_work`, so the safety name check allows the shows, films and bands the headline names."""
     user = json.dumps([{"id": i, "headline": h} for i, h in enumerate(headlines)])
     reply = client.chat(CONDENSE_SYSTEM, user, json_reply=app_tonight.CONDENSE_SCHEMA,
-                        validate=lambda r: app_tonight.parse_condensed(r, len(headlines), headlines))
-    return app_tonight.parse_condensed(reply, len(headlines), headlines)
+                        validate=lambda r: parse_condensed(r, len(headlines), headlines))
+    return parse_condensed(reply, len(headlines), headlines)
 
 
 def collect_headlines(get, days: int = HEADLINE_DAYS, per_query: int = PER_QUERY, limit: int = MAX_HEADLINES) -> tuple[list[str], list[str]]:
@@ -524,9 +559,10 @@ def gate_numbers(rows: list[dict]) -> dict:
 def verdict(nums: dict) -> dict:
     checks = {"rows": nums["rows"] >= BARS["rows_min"],
               "max_stem_share": nums["max_stem_share"] is not None and nums["max_stem_share"] <= BARS["stem_share_max"] + 1e-9,
-              "top4_share": nums["top4_share"] is not None and nums["top4_share"] <= BARS["top4_share_max"] + 1e-9}
-    # reported beside the gate, not part of it until the user says so
-    return {"checks": checks, "passes": all(checks.values()), "hardware_ok": nums["hardware_share"] <= BARS["hardware_share_max"]}
+              "top4_share": nums["top4_share"] is not None and nums["top4_share"] <= BARS["top4_share_max"] + 1e-9,
+              # the user confirmed the 15% hardware bar (2026-12-01), so it gates too
+              "hardware_share": nums["hardware_share"] <= BARS["hardware_share_max"] + 1e-9}
+    return {"checks": checks, "passes": all(checks.values()), "hardware_ok": checks["hardware_share"]}
 
 
 def score(d: pathlib.Path | None = None) -> dict:
@@ -559,7 +595,7 @@ def table(res: dict) -> str:
         f"| Rows | {res['rows']} | at least {BARS['rows_min']}: {mark(c['rows'])} |",
         f"| Commonest opener stem | {res['max_stem']!r} {res['max_stem_share']:.1%} | at most {BARS['stem_share_max']:.0%}: {mark(c['max_stem_share'])} |",
         f"| Four commonest stems together | {res['top4_share']:.1%} | at most {BARS['top4_share_max']:.0%}: {mark(c['top4_share'])} |",
-        f"| First lines with a hardware word (beside the gate) | {res['hardware_share']:.1%} | at most {BARS['hardware_share_max']:.0%}: {mark(res['hardware_ok'])} |",
+        f"| First lines with a hardware word | {res['hardware_share']:.1%} | at most {BARS['hardware_share_max']:.0%}: {mark(res['hardware_ok'])} |",
         f"| Gate | {'PASS' if res['passes'] else 'FAIL'} | |"])
 
 
