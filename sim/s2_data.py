@@ -8,6 +8,7 @@ Usage (laptop; `--env-file` from a worktree is the main checkout's backend/.env;
     python -m sim.s2_data topup --writer qwen3:4b-instruct --env-file backend/.env    # bits with under 2 clean threads
     python -m sim.s2_data label --writer qwen3:4b-instruct --env-file backend/.env    # Haiku, both orders, prints its cost (about $2.6)
     python -m sim.s2_data export --writer qwen3:4b-instruct             # -> data/dpo/train/sft_S2.jsonl + manifest_S2.json, with the caps
+    python -m sim.s2_data pool --extend N                              # grow the frozen training split by N bits (D-133); then write and label them
     python -m sim.s2_data gate [--record]                               # the data gate, BEFORE any GPU time -> reports/metrics/s2_data.json
 
 Why. Writer S (SFT on Haiku-chosen threads only) reuses openers. Most of its prompts had no topic, so the writer had nothing to
@@ -27,6 +28,8 @@ to two caps, applied greedily in pool order with each bit's threads in Haiku's r
 the cap is skipped for the bit's next-best clean thread, and the bit is dropped when none is under it; a bit whose topic already
 fills the cap is dropped (a safety net). A cap is a share of the final rows, so the limit is lowered until the survivors respect it.
 Opener stem = the first two words of line 1, lowercased, quotes straightened.
+
+Funniness and connectedness filter (D-133, Exp 45): `sim/s2_funny.py`, calibrated on 40 of the user's answers; `export` here stays the unfiltered path.
 
 Gate (proposed, the user confirms): rows at least 1,200; no stem over 5% of rows; the four commonest stems at most 20% together;
 hardware words in at most 15% of first lines (gates; the user confirmed 15%, 2026-12-01: topics about the robot's own parts raised hardware jokes
@@ -307,8 +310,11 @@ def build_pool(rec: dict, topics: list[tuple[str, bool, str]], n_train: int = N_
         random.Random(f"{seed}:{split}:topics").shuffle(ts)
         random.Random(f"{seed}:{split}:gists").shuffle(gs)
         t_at = g_at = 0
-        halves = [h for _ in range(n // 2) for h in HALVES]
-        random.Random(f"{seed}:{split}:halves").shuffle(halves)
+        halves = []  # one topic and one headline per block of two, in a seeded order: a longer pool extends a shorter one (`extend_pool`)
+        for b in range(n // 2):
+            block = list(HALVES)
+            random.Random(f"{seed}:{split}:halves:{b}").shuffle(block)
+            halves += block
         cells = dict.fromkeys(HALVES, 0)
         for i, half in enumerate(halves):
             k = cells[half]
@@ -364,6 +370,32 @@ def assert_disjoint(pool: dict, avoid_gists=frozenset(), v1_topics=frozenset()) 
         assert sum(p["half"] == "topic" for p in prompts) * 2 == len(prompts), f"the {s} split is not half topics"
     ages = {(p["topic"], p["context"]["age"]) for p in pool["prompts"] if p.get("adult")}
     assert all(a in app_material.STANDARD_AGES for _, a in ages), "an adult topic sits in a teen room"
+
+
+def extend_pool(n_more: int, root: pathlib.Path | None = None, headlines: dict | None = None) -> dict:
+    """Grows the frozen training split by `n_more` bits (even). The pool is rebuilt at the larger size from the same seed and the
+    old prompts must come out unchanged as its prefix (blocks of two, index-based subjects, hints and rooms), so bits already
+    written and labelled stay valid; only the new prompts need `write` and `label`. The eval split is untouched."""
+    root = root or DATA
+    old = dp._read(dp.pool_path(root))
+    if old is None:
+        raise SystemExit("run `python -m sim.s2_data pool` first")
+    if n_more <= 0 or n_more % 2:
+        raise SystemExit("--extend takes a positive even number of bits")
+    rec = headlines or dp._read(root / "headlines.json")
+    if rec is None:
+        raise SystemExit("headlines.json is missing: the pool cannot be rebuilt")
+    n_old = sum(p["split"] == "train" for p in old["prompts"])
+    v1 = v1_tagged() | {t for t, _, _ in app_material.load_topics("topics-v1")}
+    new = build_pool(rec, app_material.load_topics(LIST_ID), n_train=n_old + n_more, avoid_gists=earlier_gists(), v1_topics=v1)
+    train_old = [p for p in old["prompts"] if p["split"] == "train"]
+    train_new = [p for p in new["prompts"] if p["split"] == "train"]
+    eval_same = [p for p in new["prompts"] if p["split"] == "eval"] == [p for p in old["prompts"] if p["split"] == "eval"]
+    if train_new[:n_old] != train_old or not eval_same:
+        raise SystemExit("the rebuilt pool does not extend the frozen one (the stock or the code changed): nothing was written")
+    new["extended_from"] = [*old.get("extended_from", []), {"digest": old["digest"], "train_bits": n_old}]
+    dp._write(dp.pool_path(root), new)
+    return new
 
 
 def with_hints(pool: dict, enabled: bool) -> dict:
@@ -447,12 +479,15 @@ def candidates(rows: list[dict], bits: dict[str, tuple[dict, dict]]) -> list[dic
         for k, _ in ranked:
             t = rec["threads"][k]
             if t.get("safe") and not dt.garbled(t) and dt.reply_text(t) is not None:
-                threads.append({"k": k, "stem": stem(t["lines"][0]), "line1": t["lines"][0], "raw": dt.reply_text(t)})
+                threads.append({"k": k, "stem": stem(t["lines"][0]), "line1": t["lines"][0], "lines": list(t["lines"]),
+                                "premise": t.get("premise", ""), "raw": dt.reply_text(t)})
         out.append({"id": bit, "subject": subject(p), "threads": threads, "request": rec["request"], "hint_i": rec.get("hint_i")})
     return out
 
 
-def _greedy(cands: list[dict], limit: int) -> tuple[list[tuple[dict, dict]], dict]:
+def _greedy(cands: list[dict], limit: int, passes=None) -> tuple[list[tuple[dict, dict]], dict]:
+    """`passes(cand, thread)` (the connectedness and funniness filter, D-133) is asked only for a thread whose stem is under the
+    limit, best thread first, so a thread the cap would refuse is never judged."""
     stems, subjects = collections.Counter(), collections.Counter()
     chosen, dropped = [], collections.Counter()
     for c in cands:
@@ -461,31 +496,34 @@ def _greedy(cands: list[dict], limit: int) -> tuple[list[tuple[dict, dict]], dic
         elif subjects[c["subject"]] >= limit:
             dropped["topic cap"] += 1
         else:
+            failed = False
             for t in c["threads"]:
                 if stems[t["stem"]] < limit:
-                    chosen.append((c, t))
-                    stems[t["stem"]] += 1
-                    subjects[c["subject"]] += 1
-                    break
+                    if passes is None or passes(c, t):
+                        chosen.append((c, t))
+                        stems[t["stem"]] += 1
+                        subjects[c["subject"]] += 1
+                        break
+                    failed = True
             else:
-                dropped["stem cap"] += 1
+                dropped["filter" if failed else "stem cap"] += 1
     return chosen, dict(dropped)
 
 
-def select(cands: list[dict], stem_cap: float = STEM_CAP, topic_cap: float = TOPIC_CAP) -> tuple[list[tuple[dict, dict]], dict]:
-    """The rows: greedy in pool order, each bit's best thread unless its stem is at the limit, then its next-best, else the bit is
-    dropped. The limit starts at cap times the bits and is lowered until no stem or topic is over its cap of the rows that
-    survive (survivors are fewer than bits, so one pass can leave a share just over the cap)."""
+def select(cands: list[dict], stem_cap: float = STEM_CAP, topic_cap: float = TOPIC_CAP, passes=None) -> tuple[list[tuple[dict, dict]], dict]:
+    """The rows: greedy in pool order, each bit's best thread unless its stem is at the limit (or the filter refuses it), then its
+    next-best, else the bit is dropped. The limit starts at cap times the usable bits and is lowered until no stem or topic is over
+    its cap of the rows that survive (survivors are fewer than bits, so one pass can leave a share just over the cap)."""
     cap = min(stem_cap, topic_cap)
     limit = max(1, math.floor(max(stem_cap, topic_cap) * len([c for c in cands if c["threads"]])))
     while True:
-        chosen, dropped = _greedy(cands, limit)
+        chosen, dropped = _greedy(cands, limit, passes)
         n = len(chosen)
         top_stem = max(collections.Counter(t["stem"] for _, t in chosen).values(), default=0)
         top_subject = max(collections.Counter(c["subject"] for c, _ in chosen).values(), default=0)
         if n == 0 or (top_stem <= stem_cap * n and top_subject <= topic_cap * n) or limit == 1:
             return chosen, {"dropped": dropped, "limit": limit, "cap": cap}
-        limit -= 1
+        limit = max(1, min(limit - 1, math.floor(cap * n)))
 
 
 def hardware_share(lines: list[str]) -> float:
@@ -502,7 +540,10 @@ def tables(chosen: list[tuple[dict, dict]], top: int = 12) -> dict:
             "distinct_stems": len(stems), "distinct_subjects": len(subjects)}
 
 
-def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path | None = None, out=print) -> dict:
+def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path | None = None, out=print, passes=None, extra=None,
+           sft_file: str = SFT_FILE, manifest_file: str = MANIFEST_FILE) -> dict:
+    """`passes` is the optional thread filter (D-133, `sim.s2_funny`); `extra()` is called after selection and returns what the
+    manifest records about it. With neither, this is the unfiltered export (the old path, kept to compare)."""
     root, d = root or DATA, out_dir or TRAIN_OUT
     pool = dp._read(dp.pool_path(root))
     if pool is None:
@@ -516,12 +557,12 @@ def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path 
         raise SystemExit(f"{summary['missing']} pairs are not labelled yet: rerun `label` until none is missing")
     bits = {p["id"]: (p, rec) for p, rec in dt.written_bits("train", writer, pool, root)}
     cands = candidates(rows, bits)
-    chosen, report = select(cands)
+    chosen, report = select(cands, passes=passes)
     sft = [{"id": c["id"], "prompt": dt.split_request(c["request"]), "completion": t["raw"]} for c, t in chosen]
     if any("opening_style" in m["content"] for r in sft for m in r["prompt"]):
         raise SystemExit("an exported prompt contains the opener hint: the stored request must be the plain live prompt")
     modes = {rec.get("hint") is not None for _, rec in bits.values()}
-    dt.write_jsonl(d / SFT_FILE, sft)
+    dt.write_jsonl(d / sft_file, sft)
     evals = [p for p in pool["prompts"] if p["split"] == "eval"]
     dt.write_jsonl(d / EVAL_FILE, evals)
     t = tables(chosen)
@@ -535,12 +576,13 @@ def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path 
                                 "row_hint": {c["id"]: c["hint_i"] for c, _ in chosen},
                                 "note": "generation only; the exported prompts are the plain live prompt (context distillation)"},
                 "eval_prompts": len(evals),
-                "files": {SFT_FILE: {"rows": len(sft), "sha8": dt.sha(d / SFT_FILE)}, EVAL_FILE: {"rows": len(evals), "sha8": dt.sha(d / EVAL_FILE)}}}
-    dp._write(d / MANIFEST_FILE, manifest)
+                "filter": {"used": True, **extra()} if extra else {"used": False},
+                "files": {sft_file: {"rows": len(sft), "sha8": dt.sha(d / sft_file)}, EVAL_FILE: {"rows": len(evals), "sha8": dt.sha(d / EVAL_FILE)}}}
+    dp._write(d / manifest_file, manifest)
     out(f"{len(sft)} rows from {len(bits)} bits; dropped {report['dropped']}; limit {report['limit']}")
     out("stems (stem, rows, share): " + "; ".join(f"{s} {k} {x:.1%}" for s, k, x in t["stems"]))
     out("topics (subject, rows, share): " + "; ".join(f"{s} {k} {x:.1%}" for s, k, x in t["topics"]))
-    out("now `python -m sim.s2_data gate --record`")
+    out("now `python -m sim.s2_data gate " + ("--funny " if extra else "") + "--record`")
     return manifest
 
 
@@ -572,13 +614,16 @@ def verdict(nums: dict) -> dict:
     return {"checks": checks, "passes": all(checks.values()), "hardware_ok": checks["hardware_share"]}
 
 
-def score(d: pathlib.Path | None = None) -> dict:
+SFT_FUNNY, MANIFEST_FUNNY = "sft_S2_funny.jsonl", "manifest_S2_funny.json"
+
+
+def score(d: pathlib.Path | None = None, sft_file: str = SFT_FILE, manifest_file: str = MANIFEST_FILE) -> dict:
     d = d or TRAIN_OUT
-    path = d / SFT_FILE
+    path = d / sft_file
     if not path.exists():
         raise SystemExit(f"no {path}: run `export` first")
     nums = gate_numbers(dt.read_jsonl(path))
-    manifest = dp._read(d / MANIFEST_FILE) or {}
+    manifest = dp._read(d / manifest_file) or {}
     return {**nums, **verdict(nums), "bars": BARS, "bars_status": "proposed, the user confirms",
             "dropped": manifest.get("dropped"), "bits_with_a_usable_thread": manifest.get("bits_with_a_usable_thread"),
             "sft_sha8": dt.sha(path)}
@@ -589,8 +634,13 @@ def run(sft_sha8: str = "") -> dict:
     return score()
 
 
-def stored() -> dict | None:
-    path = cache.METRICS / f"{NAME}.json"
+def run_funny(sft_sha8: str = "") -> dict:
+    """The gate over the filtered export (D-133), recorded apart from the unfiltered one."""
+    return score(sft_file=SFT_FUNNY, manifest_file=MANIFEST_FUNNY)
+
+
+def stored(name: str = NAME) -> dict | None:
+    path = cache.METRICS / f"{name}.json"
     return json.loads(path.read_text())["results"] if path.exists() else None
 
 
@@ -626,6 +676,8 @@ def main() -> None:
     ap.add_argument("--teach-root", help="label: where the user's ranking is (default data/dpo; from a worktree, the main checkout's)")
     ap.add_argument("--rebuild", action="store_true", help="pool: replace the frozen pool (refused once bits exist)")
     ap.add_argument("--record", action="store_true", help="gate: save the numbers as reports/metrics/s2_data.json")
+    ap.add_argument("--extend", type=int, help="pool: grow the frozen training split by this many bits (even); then write and label the new ones")
+    ap.add_argument("--funny", action="store_true", help="gate: score the filtered export (sft_S2_funny.jsonl) instead of the unfiltered one")
     a = ap.parse_args()
     if a.env_file:
         from dotenv import load_dotenv
@@ -646,7 +698,7 @@ def main() -> None:
             print(f"WARNING: fewer than the {MIN_GISTS} gists the pool needs")
         return
     if a.command == "pool":
-        pool = ensure_pool(rebuild=a.rebuild)
+        pool = extend_pool(a.extend) if a.extend else ensure_pool(rebuild=a.rebuild)
         print(f"pool {pool['digest']}: {collections.Counter((p['split'], p['half']) for p in pool['prompts'])}")
         return
     if a.command in ("write", "topup"):
@@ -678,9 +730,9 @@ def main() -> None:
     if a.command == "export":
         export(a.writer)
         return
-    res = score()
+    res = score(sft_file=SFT_FUNNY, manifest_file=MANIFEST_FUNNY) if a.funny else score()
     if a.record:
-        res = cache.run_or_load(NAME, run, rerun=True, sft_sha8=res["sft_sha8"])
+        res = cache.run_or_load(NAME + "_funny" if a.funny else NAME, run_funny if a.funny else run, rerun=True, sft_sha8=res["sft_sha8"])
     print(table(res))
 
 
