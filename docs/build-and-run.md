@@ -58,17 +58,17 @@ cd frontend && npm run dev
 
 ## 6. Set up the show
 
-In the form, set the venue, energy and age group (teens get a stricter safety filter), the writer, and
-approve or untick tonight's news summaries. Pick the room:
+Step 1: pick where, the mood and the ages (teens get a stricter safety filter). The writer and tonight's news are
+under "More options"; the defaults are fine. Step 2: pick who reacts:
 
-- **Simulated:** a simulated audience reacts by itself. Nothing to press; good for a first run or a demo without a crowd.
-- **Live:** you press a key after each joke. Needs `backend/app/blocklist.local.txt` (your own slur list, gitignored),
+- **Practice:** a simulated audience reacts by itself. Nothing to press; good for a first run or a demo without a crowd.
+- **Real audience:** you press a key after each joke. Needs `backend/app/blocklist.local.txt` (your own slur list, gitignored),
   or the live room refuses to start. Tick the consent box only if the room was told the show is recorded and agreed;
   then the room audio is saved too.
 
 ## 7. During a live show
 
-Press one key per joke while "React now" shows. That key is the reward the director learns from.
+Press one key per joke while "Now! How did the room react?" shows. That key is the reward the director learns from.
 
 | Key | The room |
 |---|---|

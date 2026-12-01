@@ -64,7 +64,7 @@ export default function TonightPanel({ onChange }: { onChange: (approved: Approv
   };
 
   // A first fetch can take a minute or more (several feeds, a slow market source, the gist step); the show can start meanwhile.
-  if (loading && !data) return <p className={styles.tonight}>Fetching tonight&apos;s news (the show can start without it)…</p>;
+  if (loading && !data) return <p className={styles.tonight}>Loading today&apos;s news (you can start without it)…</p>;
   if (!data?.enabled) return null;
   const toggle = (g: string) =>
     setPicked((s) => {
@@ -76,14 +76,14 @@ export default function TonightPanel({ onChange }: { onChange: (approved: Approv
 
   return (
     <fieldset className={styles.tonight}>
-      <legend>Tonight (optional)</legend>
+      <legend>Today&apos;s news the robot may joke about</legend>
       {data.market ? (
         <label>
           <input type="checkbox" checked={useMarket} onChange={(e) => setUseMarket(e.target.checked)} />
           {data.market.line}
         </label>
       ) : (
-        <span>No market line today.</span>
+        <span>No stock market news today.</span>
       )}
       {(data.gists ?? []).map((g) => (
         <label key={g}>
@@ -102,20 +102,20 @@ export default function TonightPanel({ onChange }: { onChange: (approved: Approv
         <input
           value={fact}
           maxLength={120}
-          placeholder="One line about tonight, e.g. it's a hackathon (optional)"
+          placeholder="Anything about tonight? e.g. it's a hackathon"
           onChange={(e) => {
             setFact(e.target.value);
             setVerdict("");
           }}
         />
         <button type="button" className={styles.start} onClick={check} disabled={!fact.trim()}>
-          Check
+          Is it OK?
         </button>
       </div>
       {verdict && <span role="status">{verdict}</span>}
-      {(data.gists?.length ?? 0) > MAX_GISTS && <span>Tick at most {MAX_GISTS}; bits 2 and 6 use the first unused one.</span>}
+      {(data.gists?.length ?? 0) > MAX_GISTS && <span>Tick up to {MAX_GISTS}.</span>}
       <button type="button" className={styles.start} onClick={() => load(true)} disabled={loading}>
-        {loading ? "Fetching…" : "Fetch again"}
+        {loading ? "Loading…" : "Refresh news"}
       </button>
     </fieldset>
   );
