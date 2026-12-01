@@ -1,18 +1,19 @@
-"""Exp 45 (D-133): a funniness filter for writer S2's data, calibrated once against the user's own yes/no on 40 bits.
+"""Exp 45 (D-133): a funniness filter for writer S2's data, calibrated once against the user's own yes/no on 80 bits (120 after a pre-registered top-up).
 
 Haiku picks the best of a bit's threads, but "best" is relative: it never says whether any thread is funny. This adds an absolute
 yes/no judge, and measures whether it agrees with the user before trusting it. The data side is `sim/s2_data.py` (D-132).
 
 Usage (laptop; after `sim.s2_data write` and `label`; `--env-file` from a worktree is the main checkout's backend/.env):
-    python -m sim.s2_funny calib sample --env-file backend/.env    # freeze 40 bits (20 topic, 20 headline), connected threads only
+    python -m sim.s2_funny calib sample --env-file backend/.env    # freeze 80 bits (40 topic, 40 headline), connected threads only
     python -m sim.s2_funny calib bar                                # the user fixes the bar BEFORE voting; `vote` refuses without it
     python -m sim.s2_funny calib vote [--limit N]                   # you: "obviously funny to a typical audience?" y/n, blind, resumable
     python -m sim.s2_funny calib judge --model haiku --env-file backend/.env   # then --model opus (about $0.30); prints the cost
     python -m sim.s2_funny calib score --record                     # -> reports/metrics/s2_funny_calib.json
+    python -m sim.s2_funny calib sample --topup --env-file backend/.env   # only if `score` says borderline: 40 more bits, then vote, judge, score
     python -m sim.s2_funny funny --env-file backend/.env            # the chosen judge over every bit -> sft_S2_funny.jsonl (the filtered export)
     python -m sim.s2_data export                                    # the unfiltered export (sft_S2.jsonl), kept to compare
 
-Sample. A seeded draw of 40 bits from the training split, half topic and half headline, each taking its best usable thread (Haiku's
+Sample. A seeded draw of 80 bits from the training split, half topic and half headline, each taking its best usable thread (Haiku's
 rank order, the thread export would pick before the caps) that judge v2 calls connected (`sim.thread_coherence`, D-114: Exp 30,
 agreed with the user on 15 of 20 threads, gen-v5, bonsai era; qwen3 base threads were not in that check). Frozen to
 `data/dpo-s2/calib/sample.json` (gitignored) before any answer, and never rebuilt.
@@ -23,8 +24,13 @@ Judge. `FUNNY_RUBRIC` ("funny-v1", drafted by Claude, the user edits), thinking 
 it runs at effort low as in Exp 37), `{"funny": bool}`, cached by the thread's text, so a rerun asks only what is missing.
 
 Score. Per model: agreement, precision (of the judge's yes, the share you also said yes to), recall, Cohen's kappa, both yes
-rates, Wilson 95% intervals. Bar (proposed, the user confirms it with `calib bar`): precision at least 75% with at least 8 judge-yes
+rates, Wilson 95% intervals. Bar (proposed, the user confirms it with `calib bar`): precision at least 75% with at least 16 judge-yes
 bits, AND kappa at least 0.4. The cheapest model that passes is chosen (Haiku first); if none passes the filter is not used.
+
+Top-up (the user's rule, fixed 2026-12-01 before any vote). 80 bits, because at 40 the kappa interval (about +-0.28) is wider than
+the bar can resolve. If any scored judge lands within 0.05 of the precision or kappa bar, the result is borderline: no judge is
+chosen until `calib sample --topup` adds 40 more bits (the next ones in the same seeded order), which are voted, judged and scored
+with the first 80. Allowed once, only on a borderline score.
 
 Filtered export. Per bit, threads in Haiku's rank order, the first that is judge-v2 connected AND funny-judge yes AND under the stem
 cap (`s2_data.select`); a thread the cap would refuse is never judged; connectedness is asked before funniness (cheapest first).
@@ -55,9 +61,11 @@ NAME = "s2_funny_calib"
 RUBRIC_ID = "funny-v1"
 RUBRIC_STATUS = "drafted by Claude, the user edits"
 SEED = "s2-calib-v1"
-N_CALIB = 40
+N_CALIB = 80
+TOPUP_N = 40  # added once, only on a borderline score (the user's rule)
+BORDERLINE = 0.05  # a judge within this of the precision or kappa bar is borderline
 MODELS = ("haiku", "opus")  # cheapest first
-PROPOSED_BAR = {"precision": 0.75, "min_yes": 8, "kappa": 0.4}  # proposed; in force only once the user runs `calib bar`
+PROPOSED_BAR = {"precision": 0.75, "min_yes": 16, "kappa": 0.4}  # proposed; in force only once the user runs `calib bar`
 CAP_KEEP = 0.65  # share of bits the 5% stem cap keeps: the coordinator's pilot (D-132), not measured on the full pool
 
 # funny-v1. Drafted by Claude, the user edits: this text is the criterion the judge applies, and the user may change it before `calib judge`
@@ -221,16 +229,33 @@ def build_sample(pool: dict, cands: list[dict], client, root: pathlib.Path | Non
     existing = dp._read(sample_path(root))
     if existing is not None:
         return existing
+    items, visited, best_connected, next_at = draw(pool, cands, client, root, n, seed, {h: 0 for h in s2.HALVES})
+    random.Random(f"{seed}:order").shuffle(items)
+    sample = {"seed": seed, "rubric": RUBRIC_ID, "rule": "best usable thread that judge v2 calls connected", "judge_v2": tc.judge_digest("v2"),
+              "pool_digest": pool["digest"], "visited": visited, "best_thread_connected": best_connected,
+              "connected_rate": best_connected / visited if visited else None, "next_at": next_at, "topped_up": None, "items": items}
+    sample["digest"] = digest_items(items)
+    dp._write(sample_path(root), sample)
+    return sample
+
+
+def digest_items(items: list[dict]) -> str:
+    return hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()[:8]
+
+
+def draw(pool: dict, cands: list[dict], client, root: pathlib.Path, n: int, seed: str, start: dict[str, int]):
+    """n bits, half per half, walking each half's seeded order from `start` (so a top-up continues where the sample stopped).
+    Returns (items, visited, best-thread connected, where each half stopped)."""
     half_of = {p["id"]: p["half"] for p in pool["prompts"] if p["split"] == "train"}
-    items, visited, best_connected = [], 0, 0
+    by_id = {c["id"]: c for c in cands}
+    items, visited, best_connected, next_at = [], 0, 0, {}
     for half in s2.HALVES:
         ids = sorted(c["id"] for c in cands if c["threads"] and half_of.get(c["id"]) == half)
         random.Random(f"{seed}:{half}").shuffle(ids)
-        by_id = {c["id"]: c for c in cands}
-        got = 0
-        for bit in ids:
-            if got >= n // 2:
-                break
+        got, at = 0, start[half]
+        while at < len(ids) and got < n // 2:
+            bit = ids[at]
+            at += 1
             visited += 1
             for rank, t in enumerate(by_id[bit]["threads"]):
                 ok, _ = judge_connected(client, t["lines"], root)
@@ -242,13 +267,44 @@ def build_sample(pool: dict, cands: list[dict], client, root: pathlib.Path | Non
                     break
         if got < n // 2:
             raise SystemExit(f"only {got} of {n // 2} {half} bits have a connected usable thread: write and label more bits first")
-    random.Random(f"{seed}:order").shuffle(items)
-    sample = {"seed": seed, "rubric": RUBRIC_ID, "rule": "best usable thread that judge v2 calls connected", "judge_v2": tc.judge_digest("v2"),
-              "pool_digest": pool["digest"], "visited": visited, "best_thread_connected": best_connected,
-              "connected_rate": best_connected / visited if visited else None, "items": items}
-    sample["digest"] = hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()[:8]
+        next_at[half] = at
+    return items, visited, best_connected, next_at
+
+
+def topup_sample(pool: dict, cands: list[dict], client, root: pathlib.Path | None = None, n: int = TOPUP_N) -> dict:
+    """Adds n bits to the frozen sample, once, and only when the full score is borderline (the user's pre-registered rule). The
+    new bits continue each half's seeded order; the first items and their votes are untouched, the new ones go last in their own
+    seeded order."""
+    root = root or s2.DATA
+    sample = dp._read(sample_path(root))
+    if sample is None:
+        raise SystemExit("no sample: run `calib sample` first")
+    if sample.get("topped_up"):
+        raise SystemExit("the sample was already topped up once; the rule allows one top-up")
+    res = score(root)
+    if res["status"] != "needs_topup":
+        raise SystemExit(f"no top-up: the score is {res['status']!r}, not borderline (the rule allows a top-up only on a borderline result)")
+    items, visited, best, next_at = draw(pool, cands, client, root, n, sample["seed"], sample["next_at"])
+    random.Random(f"{sample['seed']}:order:topup").shuffle(items)
+    sample["topped_up"] = {"from": len(sample["items"]), "added": len(items), "reasons": res["borderline"], "at": dp.stamp()}
+    sample["items"] += items
+    sample["visited"] += visited
+    sample["best_thread_connected"] += best
+    sample["connected_rate"] = sample["best_thread_connected"] / sample["visited"]
+    sample["next_at"] = next_at
+    sample["digest"] = digest_items(sample["items"])
     dp._write(sample_path(root), sample)
     return sample
+
+
+def borderline(models: dict[str, dict], bar: dict) -> list[str]:
+    """Every scored judge within BORDERLINE of the precision or kappa bar, as readable reasons."""
+    out = []
+    for name, m in models.items():
+        for key in ("precision", "kappa"):
+            if m.get(key) is not None and abs(m[key] - bar[key]) <= BORDERLINE + 1e-9:
+                out.append(f"{name} {key} {m[key]:.2f} is within {BORDERLINE} of the bar {bar[key]}")
+    return out
 
 
 # --- the bar and the vote ------------------------------------------------------------------------------------------------
@@ -348,10 +404,15 @@ def score(root: pathlib.Path | None = None) -> dict:
         out["models"][model] = m
     scored = {k: v for k, v in out["models"].items() if "incomplete" not in v}
     out["chosen"] = choose(scored, bar)
+    out["borderline"] = borderline(scored, bar)
+    if out["borderline"] and not sample.get("topped_up"):
+        out["status"], out["chosen"] = "needs_topup", None
     basis = out["chosen"] or next(iter(scored), None)
     if basis and sample["connected_rate"] is not None:
         out["projection"] = {"basis_model": basis, **projection(s2.N_TRAIN, sample["connected_rate"], scored[basis]["judge_yes_rate"])}
-    out["verdict"] = (f"use {out['chosen']}: the cheapest judge that passes" if out["chosen"] else
+    out["verdict"] = ("borderline: vote 40 more first (`calib sample --topup`, then vote, judge, score); no judge is chosen yet"
+                      if out["status"] == "needs_topup" else
+                      f"use {out['chosen']}: the cheapest judge that passes" if out["chosen"] else
                       "no judge passes the bar: the filter is not used (a negative result)") if scored else "no judge answers yet"
     return out
 
@@ -450,6 +511,7 @@ def main() -> None:
     ap.add_argument("--model", choices=MODELS, help="calib judge: which judge; funny: override the calibrated choice")
     ap.add_argument("--limit", type=int, help="calib vote: ask at most this many this sitting")
     ap.add_argument("--record", action="store_true", help="calib score: save reports/metrics/s2_funny_calib.json")
+    ap.add_argument("--topup", action="store_true", help="calib sample: add 40 bits, only after a borderline score")
     ap.add_argument("--precision", type=float, default=PROPOSED_BAR["precision"])
     ap.add_argument("--min-yes", type=int, default=PROPOSED_BAR["min_yes"])
     ap.add_argument("--kappa", type=float, default=PROPOSED_BAR["kappa"])
@@ -471,7 +533,7 @@ def main() -> None:
         raise SystemExit("calib needs sample, bar, vote, judge or score")
     if a.sub == "sample":
         pool, cands = load_cands(a.writer)
-        s = build_sample(pool, cands, tc.make_judge_client())
+        s = (topup_sample if a.topup else build_sample)(pool, cands, tc.make_judge_client())
         print(f"sample {s['digest']}: {len(s['items'])} bits, connected rate of visited bits' best thread {s['connected_rate']:.0%} "
               f"({s['best_thread_connected']} of {s['visited']}); frozen")
     elif a.sub == "bar":

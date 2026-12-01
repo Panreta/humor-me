@@ -29,7 +29,7 @@ the cap is skipped for the bit's next-best clean thread, and the bit is dropped 
 fills the cap is dropped (a safety net). A cap is a share of the final rows, so the limit is lowered until the survivors respect it.
 Opener stem = the first two words of line 1, lowercased, quotes straightened.
 
-Funniness and connectedness filter (D-133, Exp 45): `sim/s2_funny.py`, calibrated on 40 of the user's answers; `export` here stays the unfiltered path.
+Funniness and connectedness filter (D-133, Exp 45): `sim/s2_funny.py`, calibrated on 80 of the user's answers (120 after a borderline score); `export` here stays the unfiltered path.
 
 Gate (proposed, the user confirms): rows at least 1,200; no stem over 5% of rows; the four commonest stems at most 20% together;
 hardware words in at most 15% of first lines (gates; the user confirmed 15%, 2026-12-01: topics about the robot's own parts raised hardware jokes

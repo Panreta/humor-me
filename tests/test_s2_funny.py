@@ -74,18 +74,18 @@ def test_metrics_precision_recall_rates_and_intervals():
 
 def test_the_proposed_bar_needs_precision_enough_yes_bits_and_kappa():
     bar = sf.PROPOSED_BAR
-    assert bar == {"precision": 0.75, "min_yes": 8, "kappa": 0.4}
+    assert bar == {"precision": 0.75, "min_yes": 16, "kappa": 0.4}
 
     def m(tp, fp, fn, tn):
         return sf.metrics([True] * tp + [False] * fp + [True] * fn + [False] * tn, [True] * tp + [True] * fp + [False] * fn + [False] * tn)
-    assert sf.passes_bar(m(9, 1, 5, 25), bar)
-    assert not sf.passes_bar(m(6, 1, 5, 28), bar), "only 7 judge-yes bits"
-    assert not sf.passes_bar(m(8, 4, 2, 26), bar), "precision 67%"
-    assert not sf.passes_bar(m(9, 1, 20, 10), bar), "precision fine, kappa under 0.4"
+    assert sf.passes_bar(m(18, 2, 10, 50), bar)
+    assert not sf.passes_bar(m(14, 1, 10, 55), bar), "only 15 judge-yes bits"
+    assert not sf.passes_bar(m(16, 8, 4, 52), bar), "precision 67%"
+    assert not sf.passes_bar(m(18, 2, 40, 20), bar), "precision fine, kappa under 0.4"
 
 
 def test_the_cheapest_passing_judge_is_chosen_and_none_means_no_filter():
-    good, bad = {"precision": .9, "judge_yes": 10, "kappa": .6}, {"precision": .5, "judge_yes": 10, "kappa": .1}
+    good, bad = {"precision": .9, "judge_yes": 20, "kappa": .6}, {"precision": .5, "judge_yes": 20, "kappa": .1}
     bar = sf.PROPOSED_BAR
     assert sf.choose({"haiku": good, "opus": good}, bar) == "haiku"
     assert sf.choose({"haiku": bad, "opus": good}, bar) == "opus"
@@ -133,7 +133,7 @@ def test_judge_sample_prints_the_haiku_cost(tmp_path):
 
 # --- the sample ----------------------------------------------------------------------------------------------------------
 
-def sample_cands(n=120):
+def sample_cands(n=300):
     cs = []
     for i in range(n):
         if i % 6 == 0:  # best thread not connected, second is
@@ -146,17 +146,17 @@ def sample_cands(n=120):
     return cs
 
 
-def test_the_sample_is_20_topic_and_20_headline_connected_threads_best_first_and_frozen(tmp_path):
-    pool, cands = mini_pool(120), sample_cands()
+def test_the_sample_is_40_topic_and_40_headline_connected_threads_best_first_and_frozen(tmp_path):
+    pool, cands = mini_pool(300), sample_cands()
     s = sf.build_sample(pool, cands, FakeJudge(), tmp_path)
-    assert len(s["items"]) == 40 and collections.Counter(i["half"] for i in s["items"]) == {"topic": 20, "headline": 20}
+    assert len(s["items"]) == 80 and collections.Counter(i["half"] for i in s["items"]) == {"topic": 40, "headline": 40}
     assert all("CONN" in i["lines"][0] for i in s["items"]), "only connected threads are shown"
     by_id = {c["id"]: c for c in cands}
     for i in s["items"]:
         want = next(t for t in by_id[i["id"]]["threads"] if "CONN" in t["lines"][0])
         assert i["k"] == want["k"], "the best connected thread of the bit"
-    assert len({i["id"] for i in s["items"]}) == 40
-    assert 0 < s["connected_rate"] < 1 and s["judge_v2"] == tc.judge_digest("v2") and s["visited"] >= 40
+    assert len({i["id"] for i in s["items"]}) == 80
+    assert 0 < s["connected_rate"] < 1 and s["judge_v2"] == tc.judge_digest("v2") and s["visited"] >= 80
     frozen = pathlib.Path(sf.sample_path(tmp_path)).read_text(encoding="utf-8")
     again = sf.build_sample(mini_pool(10), [], FakeJudge(), tmp_path, seed="other")
     assert again == s and sf.sample_path(tmp_path).read_text(encoding="utf-8") == frozen, "a frozen sample is never rebuilt"
@@ -164,13 +164,13 @@ def test_the_sample_is_20_topic_and_20_headline_connected_threads_best_first_and
 
 def test_the_sample_refuses_when_a_half_cannot_fill(tmp_path):
     with pytest.raises(SystemExit):
-        sf.build_sample(mini_pool(30), sample_cands(30), FakeJudge(), tmp_path)
+        sf.build_sample(mini_pool(100), sample_cands(100), FakeJudge(), tmp_path)
 
 
 # --- the bar and the vote ------------------------------------------------------------------------------------------------
 
 def frozen_sample(tmp_path):
-    return sf.build_sample(mini_pool(120), sample_cands(), FakeJudge(), tmp_path)
+    return sf.build_sample(mini_pool(300), sample_cands(), FakeJudge(), tmp_path)
 
 
 def test_vote_refuses_until_the_bar_is_fixed_and_a_bar_cannot_change_after_votes(tmp_path):
@@ -203,7 +203,7 @@ def test_vote_is_blind_resumable_stamped_and_q_stops(tmp_path):
 
 # --- the score -----------------------------------------------------------------------------------------------------------
 
-def scored_setup(tmp_path, yes_user=14, haiku_yes_idx=None, opus_missing=False):
+def scored_setup(tmp_path, yes_user=28, haiku_yes_idx=None, opus_missing=False):
     s = frozen_sample(tmp_path)
     sf.set_bar(tmp_path)
     state = {"seed": sf.SEED, "answers": {i["hash"]: {"funny": k < yes_user, "at": "t"} for k, i in enumerate(s["items"])}}
@@ -212,7 +212,7 @@ def scored_setup(tmp_path, yes_user=14, haiku_yes_idx=None, opus_missing=False):
         if model == "opus" and opus_missing:
             continue
         for k, i in enumerate(s["items"]):
-            yes = k < yes_user if model == "haiku" else k < 12
+            yes = k < yes_user if model == "haiku" else k < 18
             dp._write(sf.funny_path(tmp_path, model, i["lines"]), {"funny": yes})
     return s
 
@@ -222,10 +222,10 @@ def test_score_reports_per_model_metrics_picks_haiku_first_and_projects_the_yiel
     res = sf.score(tmp_path)
     assert res["status"] == "done" and res["chosen"] == "haiku" and res["rubric"] == "funny-v1"
     h = res["models"]["haiku"]
-    assert h["precision"] == 1.0 and h["kappa"] == pytest.approx(1.0) and h["user_yes"] == 14 and h["passes"]
-    assert res["models"]["opus"]["recall"] == pytest.approx(12 / 14)
+    assert h["precision"] == 1.0 and h["kappa"] == pytest.approx(1.0) and h["user_yes"] == 28 and h["passes"]
+    assert res["models"]["opus"]["recall"] == pytest.approx(18 / 28)
     p = res["projection"]
-    assert p["basis_model"] == "haiku" and p["funny_rate"] == pytest.approx(14 / 40) and p["bits"] == s2.N_TRAIN
+    assert p["basis_model"] == "haiku" and p["funny_rate"] == pytest.approx(28 / 80) and p["bits"] == s2.N_TRAIN
     assert "use haiku" in res["verdict"] and "Verdict" in sf.table(res) and "rows" in sf.table(res)
 
 
@@ -236,7 +236,7 @@ def test_score_is_pending_without_a_bar_or_votes_and_flags_a_missing_judge(tmp_p
     assert sf.score(tmp_path)["status"] == "pending"
     scored_setup(tmp_path, opus_missing=True)
     res = sf.score(tmp_path)
-    assert res["models"]["opus"] == {"incomplete": 40} and res["chosen"] == "haiku"
+    assert res["models"]["opus"] == {"incomplete": 80} and res["chosen"] == "haiku"
     assert "incomplete" in sf.table(res) and s
 
 
@@ -349,3 +349,71 @@ def test_a_longer_pool_extends_a_shorter_one_and_extend_pool_keeps_old_prompts(t
     assert dp._read(dp.pool_path(tmp_path))["digest"] == grown["digest"]
     with pytest.raises(SystemExit):
         s2.extend_pool(3, root=tmp_path, headlines=rec)
+
+
+# --- the pre-registered top-up (the user's rule, 2026-12-01) -------------------------------------------------------------
+
+def votes_and_judges(tmp_path, s, user, judge):
+    """user(k) and judge(k) give the answers for item k; both judges answer the same."""
+    state = {"seed": sf.SEED, "answers": {i["hash"]: {"funny": user(k), "at": "t"} for k, i in enumerate(s["items"])}}
+    dp._write(sf.vote_path(tmp_path), state)
+    for model in sf.MODELS:
+        for k, i in enumerate(s["items"]):
+            dp._write(sf.funny_path(tmp_path, model, i["lines"]), {"funny": judge(k)})
+
+
+def borderline_setup(tmp_path):
+    # judge says yes on the first 40, the user on 30 of those plus none after: precision 30/40 = 0.75, right at the bar
+    s = frozen_sample(tmp_path)
+    sf.set_bar(tmp_path)
+    votes_and_judges(tmp_path, s, user=lambda k: k < 30, judge=lambda k: k < 40)
+    return s
+
+
+def test_the_sample_is_80_bits_and_the_bar_is_borderline_within_5_points():
+    assert sf.N_CALIB == 80 and sf.TOPUP_N == 40 and sf.BORDERLINE == 0.05
+    bar = sf.PROPOSED_BAR
+    assert sf.borderline({"haiku": {"precision": 0.72, "kappa": 0.6}}, bar)
+    assert sf.borderline({"haiku": {"precision": 0.9, "kappa": 0.44}}, bar)
+    assert sf.borderline({"haiku": {"precision": 0.80, "kappa": 0.35}}, bar), "both ends of the zone count"
+    assert not sf.borderline({"haiku": {"precision": 0.81, "kappa": 0.46}}, bar)
+    assert not sf.borderline({"haiku": {"precision": 0.5, "kappa": 0.1}}, bar), "a clear fail is not borderline"
+
+
+def test_a_borderline_score_chooses_no_judge_until_the_top_up(tmp_path):
+    borderline_setup(tmp_path)
+    res = sf.score(tmp_path)
+    assert res["status"] == "needs_topup" and res["chosen"] is None and res["borderline"] and "topup" in res["verdict"]
+
+
+def test_a_clear_score_refuses_the_top_up(tmp_path):
+    scored_setup(tmp_path)
+    assert sf.score(tmp_path)["status"] == "done"
+    with pytest.raises(SystemExit, match="not borderline"):
+        sf.topup_sample(mini_pool(300), sample_cands(), FakeJudge(), tmp_path)
+
+
+def test_the_top_up_adds_40_new_bits_once_keeps_the_first_80_and_their_votes(tmp_path):
+    s = borderline_setup(tmp_path)
+    votes_before = dict(sf.read_votes(tmp_path)["answers"])
+    t = sf.topup_sample(mini_pool(300), sample_cands(), FakeJudge(), tmp_path)
+    assert len(t["items"]) == 120 and t["items"][:80] == s["items"], "the first 80 stay, in order"
+    new = t["items"][80:]
+    assert collections.Counter(i["half"] for i in new) == {"topic": 20, "headline": 20}
+    assert not {i["id"] for i in new} & {i["id"] for i in s["items"]}, "no bit twice"
+    assert t["topped_up"]["from"] == 80 and t["topped_up"]["reasons"] and t["digest"] != s["digest"]
+    assert sf.read_votes(tmp_path)["answers"] == votes_before
+    assert sf.score(tmp_path)["status"] == "pending", "the new bits need votes"
+    asked = []
+    sf.vote(t, tmp_path, read=lambda _: "n", out=asked.append)
+    assert sum("Bit " in x for x in asked) == 40, "only the new bits are asked"
+    with pytest.raises(SystemExit, match="once"):
+        sf.topup_sample(mini_pool(300), sample_cands(), FakeJudge(), tmp_path)
+
+
+def test_after_the_top_up_a_borderline_result_is_final(tmp_path):
+    borderline_setup(tmp_path)
+    t = sf.topup_sample(mini_pool(300), sample_cands(), FakeJudge(), tmp_path)
+    votes_and_judges(tmp_path, t, user=lambda k: k < 30, judge=lambda k: k < 40)
+    res = sf.score(tmp_path)
+    assert res["status"] == "done" and res["borderline"] and res["chosen"] == "haiku", "no second top-up: the 120-bit result stands"
