@@ -1,4 +1,4 @@
-# Topic list (list_id topics-v2): about 527 topics for training the writer S2 (D-132, Exp 44). The first 129 are topics-v1's, rewritten
+# Topic list (list_id topics-v2): about 582 topics for training the writer S2 (D-132, Exp 44). The first 129 are topics-v1's, rewritten
 # from the robot's point of view (tagged `v1: true`, the original string kept in `v1_topic`); the other 398 are new.
 # Drafted by Claude for the user to edit. The live show still reads topics-v1 (`app.material.LIST_ID`); nothing here is played yet.
 #
@@ -10,7 +10,7 @@
 #                     parts raised hardware jokes in Exp 33 and 34, so this tag stays small. v1's `from: character` is renamed.
 #   v1: true          rewritten from topics-v1. The eval split never draws these (Exp 33 and 34 used v1), whatever their new wording.
 # Invariant 1: every topic is a situation or a thing people say or do, never who anyone is. No bodies, looks, health,
-# money troubles or protected groups. `adult: true` marks topics the teen room skips (alcohol, dating).
+# money troubles or protected groups. `adult: true` marks bar and night-life topics (alcohol, dating); the S2 pool gives them to bar rooms only.
 # No hardware topics on purpose: the robot's own parts are what the writer already over-uses.
 
 topics:
@@ -562,3 +562,59 @@ topics:
   # adult rooms only
   - {topic: "why humans make small talk about jobs on a first date", from: everyday, adult: true}
   - {topic: "a voice listening to the toast \"to us\" at a very small dinner for four", from: everyday, adult: true}
+  # bar and night life, adult rooms only (the user, 2026-12-01): the pool gives these to bar rooms only, at 40% of a bar's topic bits
+  - {topic: "last call, when humans suddenly decide they need two more", from: everyday, adult: true}
+  - {topic: "splitting the bar tab, the hardest math humans do all week", from: everyday, adult: true}
+  - {topic: "the friend who says \"one drink\" and means a plan for the whole night", from: everyday, adult: true}
+  - {topic: "bar trivia night, where a table of strangers argues about the capital of Australia", from: everyday, adult: true}
+  - {topic: "the group chat the morning after, and who apologizes first", from: everyday, adult: true}
+  - {topic: "ordering a drink by pointing at whatever the next person has", from: everyday, adult: true}
+  - {topic: "the bartender who remembers your order, and the pressure of being a regular", from: everyday, adult: true}
+  - {topic: "a voice that cannot drink, listening to humans pick a wine by its label", from: everyday, adult: true}
+  - {topic: "happy hour, which humans schedule like a meeting and attend like a holiday", from: everyday, adult: true}
+  - {topic: "the wedding open bar and the guest who treats it as a challenge", from: everyday, adult: true}
+  - {topic: "humans shouting over the music and agreeing to everything they cannot hear", from: everyday, adult: true}
+  - {topic: "the craft beer menu written like a novel about hops", from: everyday, adult: true}
+  - {topic: "bachelor and bachelorette weekends with matching shirts and a printed schedule", from: everyday, adult: true}
+  - {topic: "the karaoke song somebody only chooses after the third drink", from: everyday, adult: true}
+  - {topic: "the designated driver, the only human at the table who remembers the night", from: everyday, adult: true}
+  - {topic: "asking a busy bar for the check and being politely ignored", from: everyday, adult: true}
+  - {topic: "a dating profile that lists \"loves to travel\" as a personality", from: everyday, adult: true}
+  - {topic: "the second date, when humans stop performing and start auditioning", from: everyday, adult: true}
+  - {topic: "friends who set up two people they are certain belong together", from: everyday, adult: true}
+  - {topic: "the text that says \"we should do this again\" and what it actually means", from: everyday, adult: true}
+  - {topic: "meeting a partner's parents, a test with no syllabus", from: everyday, adult: true}
+  - {topic: "a wedding speech that runs long because the best man brought notes", from: everyday, adult: true}
+  - {topic: "the cocktail with a name longer than its recipe", from: everyday, adult: true}
+  - {topic: "humans who say \"I'm not really a wine person\" and order the second bottle", from: everyday, adult: true}
+  - {topic: "the line outside a bar that nobody inside seems to want to leave", from: everyday, adult: true}
+  - {topic: "a toast at a party that slowly turns into a confession", from: everyday, adult: true}
+  - {topic: "dinner party rules: who brings wine, who brings a dish, who brings nothing and stays late", from: everyday, adult: true}
+  - {topic: "running into an ex at the same bar on the same night", from: everyday, adult: true}
+  - {topic: "anniversary dinners where two humans quietly check what year it is", from: everyday, adult: true}
+  - {topic: "couples who argue in public about which one of them is the funny one", from: everyday, adult: true}
+  - {topic: "the office holiday party, where the open bar meets the org chart", from: everyday, adult: true}
+  - {topic: "the first message on a dating app, drafted like a cover letter", from: everyday, adult: true}
+  - {topic: "learning what \"we're just talking\" means between two humans", from: robot_life, adult: true}
+  - {topic: "why \"let's grab a drink\" rarely involves grabbing anything, a puzzle for a voice with no hands", from: robot_life, adult: true}
+  - {topic: "a voice in a bar that hears every conversation and is asked to keep none of them", from: robot_life, adult: true}
+  - {topic: "telling a date from a meeting by listening to both", from: robot_life, adult: true}
+  - {topic: "wondering what a drink tastes like when every human calls it \"smooth\"", from: robot_life, adult: true}
+  - {topic: "the bar regular whose stool has an unofficial name on it", from: everyday, adult: true}
+  - {topic: "wine pairing, where a waiter tells humans which grape goes with the fish", from: everyday, adult: true}
+  - {topic: "bottomless brunch with a two-hour time limit that everyone treats as a dare", from: everyday, adult: true}
+  - {topic: "a breakup announced by somebody changing a shared playlist", from: everyday, adult: true}
+  - {topic: "the friend group that has the same argument every Friday at the same table", from: everyday, adult: true}
+  - {topic: "a pub quiz team name that took longer to choose than any answer", from: everyday, adult: true}
+  - {topic: "couples who say they met \"through friends\" when it was an app", from: everyday, adult: true}
+  - {topic: "the wedding seating chart, a peace treaty with place cards", from: everyday, adult: true}
+  - {topic: "a reception dance floor where the whole room waits for one song", from: everyday, adult: true}
+  - {topic: "the late-night food order that seemed like a great idea at one in the morning", from: everyday, adult: true}
+  - {topic: "a bar tab left open by someone who already went home", from: everyday, adult: true}
+  - {topic: "ordering \"whatever you recommend\" and then judging the bartender's choice", from: everyday, adult: true}
+  - {topic: "the moment on a date when both humans reach for the bill, or neither does", from: everyday, adult: true}
+  - {topic: "speed dating, run like a fire drill with name tags", from: everyday, adult: true}
+  - {topic: "the house party host who keeps saying the neighbors are fine with it", from: everyday, adult: true}
+  - {topic: "humans who rate a bar by how hard it was to find", from: everyday, adult: true}
+  - {topic: "the bar's \"famous\" signature drink that nobody has ever ordered twice", from: everyday, adult: true}
+  - {topic: "the friend who announces \"I'm going home\" four separate times before leaving", from: everyday, adult: true}

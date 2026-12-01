@@ -277,6 +277,24 @@ def test_adult_topics_never_reach_a_teen_room_and_the_pool_is_deterministic(pool
     assert again["digest"] == pool["digest"]
 
 
+def test_a_bar_room_is_never_teens_and_adult_topics_go_to_bars_only(pool):
+    bars = [p for p in pool["prompts"] if p["context"]["venue"] == s2.BAR]
+    assert bars and all(p["context"]["age"] in app_material.STANDARD_AGES for p in bars)
+    assert all(p["context"]["venue"] == s2.BAR for p in pool["prompts"] if p.get("adult"))
+
+
+def test_about_40_percent_of_a_bars_training_topic_bits_are_night_life(pool):
+    bar_topics = [p for p in pool["prompts"] if p["split"] == "train" and p["half"] == "topic" and p["context"]["venue"] == s2.BAR]
+    share = sum(bool(p["adult"]) for p in bar_topics) / len(bar_topics)
+    assert 0.32 <= share <= 0.48, share
+    used = collections.Counter(p["topic"] for p in bar_topics if p["adult"])
+    assert len(used) >= 50 and max(used.values()) <= 0.05 * 2200, "the adult cycle spreads over every night-life topic"
+
+
+def test_topics_v2_has_at_least_50_night_life_topics_for_the_bar():
+    assert sum(adult for _, adult, _ in app_material.load_topics("topics-v2")) >= 50
+
+
 def test_each_gist_has_its_own_day_with_its_own_names_and_the_market_line(pool):
     days = {d["date"]: d for d in pool["days"]}
     p = next(p for p in pool["prompts"] if p["gist"] == "story number 0 happens" and p["split"] == "train")

@@ -348,6 +348,7 @@ def build_pool(rec: dict, topics: list[tuple[str, bool, str]], n_train: int = N_
     adult = {t: a for t, a, _ in topics}
     stock = {"train": ([t for t, _, _ in topics if t not in eval_topics], [g for g in gists if g not in eval_gists]),
              "eval": (sorted(eval_topics), sorted(eval_gists))}
+    adult_ages = tuple(a for a in AGES if a in app_material.STANDARD_AGES)  # a bar room is never teens (the user, 2026-12-01)
     day_keys = {g: day_for(g, i, rec) for i, g in enumerate(gists)}
     modes = tuple(generate.MODES)
     prompts: list[dict] = []
@@ -357,10 +358,14 @@ def build_pool(rec: dict, topics: list[tuple[str, bool, str]], n_train: int = N_
     for split, n in (("train", n_train), ("eval", n_eval)):
         if n % 2:
             raise ValueError(f"{split} size {n} must split evenly into halves")
-        ts, gs = list(stock[split][0]), list(stock[split][1])
+        # adult topics are a separate cycle drawn only by bar rooms, so the bar has its own material and other rooms none of it
+        ts = [t for t in stock[split][0] if not adult[t]]
+        ads = [t for t in stock[split][0] if adult[t]]
+        gs = list(stock[split][1])
         random.Random(f"{seed}:{split}:topics").shuffle(ts)
+        random.Random(f"{seed}:{split}:adult").shuffle(ads)
         random.Random(f"{seed}:{split}:gists").shuffle(gs)
-        t_at = g_at = 0
+        t_at = a_at = g_at = 0
         halves = []  # one topic and one headline per block of two, in a seeded order: a longer pool extends a shorter one (`extend_pool`)
         for b in range(n // 2):
             block = list(HALVES)
@@ -375,16 +380,13 @@ def build_pool(rec: dict, topics: list[tuple[str, bool, str]], n_train: int = N_
                  "mode": modes[(k // dp.BITS_PER_SHOW + bit) % len(modes)], "bit": bit, "day": None, "gist": None, "topic": None}
             r = random.Random(f"{seed}:{p['id']}")
             while True:
-                p["context"] = {"venue": r.choice(VENUES), "energy": r.choice(ENERGIES), "age": r.choice(AGES)}
+                venue = r.choice(VENUES)
+                p["context"] = {"venue": venue, "energy": r.choice(ENERGIES), "age": r.choice(adult_ages if venue == BAR else AGES)}
                 p["told"] = r.sample(dp.TOPICS, min(bit, dp.MAX_TOLD))
+                night = r.random() < BAR_ADULT_SHARE
                 if half == "topic":
-                    # next topic in the cycle that the room allows: an adult topic is never given to a teen room (app.material.draw)
-                    for step in range(len(ts)):
-                        t = ts[(t_at + step) % len(ts)]
-                        if not adult[t] or p["context"]["age"] in app_material.STANDARD_AGES:
-                            break
-                    else:
-                        raise SystemExit("no topic fits this room")
+                    use_adult = venue == BAR and night and bool(ads)
+                    t = ads[a_at % len(ads)] if use_adult else ts[t_at % len(ts)]
                     p["topic"], p["adult"] = t, adult[t]
                 else:
                     p["gist"] = gs[g_at % len(gs)]
@@ -392,7 +394,10 @@ def build_pool(rec: dict, topics: list[tuple[str, bool, str]], n_train: int = N_
                 if prompt_key(p) not in taken:
                     break
             if half == "topic":
-                t_at = (t_at + step + 1) % len(ts)
+                if p["adult"]:
+                    a_at += 1
+                else:
+                    t_at += 1
             else:
                 g_at += 1
             taken.add(prompt_key(p))
@@ -421,6 +426,8 @@ def assert_disjoint(pool: dict, avoid_gists=frozenset(), v1_topics=frozenset()) 
         assert sum(p["half"] == "topic" for p in prompts) * 2 == len(prompts), f"the {s} split is not half topics"
     ages = {(p["topic"], p["context"]["age"]) for p in pool["prompts"] if p.get("adult")}
     assert all(a in app_material.STANDARD_AGES for _, a in ages), "an adult topic sits in a teen room"
+    assert all(p["context"]["age"] in app_material.STANDARD_AGES for p in pool["prompts"] if p["context"]["venue"] == BAR), "a bar room is teens"
+    assert all(p["context"]["venue"] == BAR for p in pool["prompts"] if p.get("adult")), "an adult topic sits outside a bar"
 
 
 def extend_pool(n_more: int, root: pathlib.Path | None = None, headlines: dict | None = None) -> dict:
@@ -490,6 +497,8 @@ def ensure_pool(root: pathlib.Path | None = None, headlines: dict | None = None,
 # --- export with caps ----------------------------------------------------------------------------------------------------
 STEM_CAP = 0.05  # per opener stem, share of rows (the user, 2026-12-01)
 TOPIC_CAP = 0.05  # per topic or gist, a safety net
+BAR = "bar"
+BAR_ADULT_SHARE = 0.40  # the user's, 2026-12-01: a bar room's topic bit draws an adult (night-life) topic this often; judgment call
 CURLY = dt.CURLY
 WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 
