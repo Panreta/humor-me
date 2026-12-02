@@ -433,3 +433,35 @@ def test_the_sample_takes_only_fully_labelled_bits_while_write_runs(tmp_path, mo
     monkeypatch.setattr(sf.s2, "candidates", lambda r, b: seen.update(rows=r, bits=b) or [])
     sf.load_cands("w", tmp_path)
     assert set(seen["bits"]) == {"t0000"} and {r["bit"] for r in seen["rows"]} == {"t0000"}
+
+
+def test_the_connected_only_export_asks_no_funny_judge_and_keeps_only_connected_threads(tmp_path):
+    pool = s2.build_pool(stock(), app_material.load_topics("topics-v2"), v1_topics=s2.v1_tagged())
+    root, out = tmp_path / "s2", tmp_path / "train"
+    dp._write(dp.pool_path(root), pool)
+    client = FakeOllama().client()
+    dp.write("train", client, FakeSafety(), s2.with_hints(pool, False), root=root, n=6, out=lambda *_: None)
+    ids = [p["id"] for p in pool["prompts"] if p["split"] == "train"][:6]
+    rows = []
+    for b in ids:
+        rows += [{"bit": b, "i": 0, "j": 1, "status": "label", "winner": 0}, {"bit": b, "i": 0, "j": 2, "status": "label", "winner": 0},
+                 {"bit": b, "i": 1, "j": 2, "status": "label", "winner": 1}]
+    path = dt.label_file(root, "train", client.model)
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    class Odd(FakeJudge):  # connected only when the thread's number is even; a funny question fails the test
+        def chat(self, system, user, *, json_reply=False, **kw):
+            key = next(iter(json_reply["required"]))
+            assert key == "connected", "connected-only mode must never ask the funny judge"
+            self.calls.append((key, user))
+            return json.dumps({key: int(user.split("thread ")[1].split()[0]) % 2 == 0})
+    judge = Odd()
+    manifest = sf.connected_export(client.model, root=root, out_dir=out, out=lambda *_: None, conn_client=judge)
+    sft = dt.read_jsonl(out / s2.SFT_CONN)
+    assert 0 < len(sft) <= 6 and (out / s2.MANIFEST_CONN).exists() and not (out / s2.SFT_FUNNY).exists()
+    f = manifest["filter"]
+    assert f["used"] and f["mode"] == "connected only" and "Exp 45" in f["why"] and "rubric_id" not in f
+    for row in sft:
+        assert int(json.loads(row["completion"])["jokes"][0].split("thread ")[1].split()[0]) % 2 == 0, "every row is connected"
+    assert judge.calls and s2.score(out, s2.SFT_CONN, s2.MANIFEST_CONN)["rows"] == len(sft)

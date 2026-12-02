@@ -10,7 +10,8 @@ Usage (laptop; after `sim.s2_data write` and `label`; `--env-file` from a worktr
     python -m sim.s2_funny calib judge --model haiku --env-file backend/.env   # then --model opus (about $0.30); prints the cost
     python -m sim.s2_funny calib score --record                     # -> reports/metrics/s2_funny_calib.json
     python -m sim.s2_funny calib sample --topup --env-file backend/.env   # only if `score` says borderline: 40 more bits, then vote, judge, score
-    python -m sim.s2_funny funny --env-file backend/.env            # the chosen judge over every bit -> sft_S2_funny.jsonl (the filtered export)
+    python -m sim.s2_funny connected --env-file backend/.env        # judge v2 only over every bit -> sft_S2_conn.jsonl (what S2 trains on; Exp 45 failed)
+    python -m sim.s2_funny funny --env-file backend/.env            # the chosen judge over every bit -> sft_S2_funny.jsonl (only if a judge passed)
     python -m sim.s2_data export                                    # the unfiltered export (sft_S2.jsonl), kept to compare
 
 Sample. A seeded draw of 80 bits from the training split, half topic and half headline, each taking its best usable thread (Haiku's
@@ -467,9 +468,10 @@ def table(res: dict) -> str:
 # --- the filtered export -------------------------------------------------------------------------------------------------
 
 class Filter:
-    """The thread filter `s2_data.select` calls: connected (judge v2) first, then funny. Counts what it asked, for the manifest."""
+    """The thread filter `s2_data.select` calls: connected (judge v2) first, then funny. Counts what it asked, for the manifest.
+    `model=None` is connected only: no funny judge is asked (the data S2 trains on after Exp 45's negative result)."""
 
-    def __init__(self, conn_client, funny_client, model: str, root: pathlib.Path | None = None):
+    def __init__(self, conn_client, funny_client, model: str | None, root: pathlib.Path | None = None):
         self.conn, self.fun, self.model, self.root = conn_client, funny_client, model, root or s2.DATA
         self.seen: dict[str, tuple[bool, bool | None]] = {}  # thread hash -> (connected, funny or None when not asked)
 
@@ -478,14 +480,19 @@ class Filter:
         if h not in self.seen:
             connected, _ = judge_connected(self.conn, thread["lines"], self.root)
             funny = None
-            if connected:
+            if connected and self.model:
                 funny, _ = judge_funny(self.fun, thread["lines"], self.model, self.root)
             self.seen[h] = (bool(connected), funny)
         c, f = self.seen[h]
-        return c and bool(f)
+        return c and (bool(f) or not self.model)
 
     def summary(self) -> dict:
         conn = [c for c, _ in self.seen.values()]
+        if not self.model:
+            return {"mode": "connected only", "judge_v2_digest": tc.judge_digest("v2"), "threads_judged": len(self.seen),
+                    "connected": [sum(conn), len(conn)], "pass_rate": sum(conn) / len(conn) if conn else None,
+                    "why": "Exp 45 failed: no funny judge agreed with the user (D-133)",
+                    "note": "judge v2's trust is Exp 30 (20 threads, gen-v5, bonsai era); qwen3 base threads were not in that check"}
         fun = [f for c, f in self.seen.values() if c]
         both = sum(c and bool(f) for c, f in self.seen.values())
         return {"rubric_id": RUBRIC_ID, "rubric_status": RUBRIC_STATUS, "judge_model": self.model, "funny_judge_digest": funny_digest(self.model),
@@ -504,11 +511,19 @@ def filtered_export(writer: str, model: str, root: pathlib.Path | None = None, o
     return manifest
 
 
+def connected_export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path | None = None, out=print, conn_client=None) -> dict:
+    """Every bit's best usable thread that judge v2 calls connected, under the caps: sft_S2_conn.jsonl, the data S2 trains on."""
+    root = root or s2.DATA
+    filt = Filter(conn_client or tc.make_judge_client(), None, None, root)
+    return s2.export(writer, root=root, out_dir=out_dir, out=out, passes=filt, extra=filt.summary,
+                     sft_file=s2.SFT_CONN, manifest_file=s2.MANIFEST_CONN)
+
+
 # --- commands ------------------------------------------------------------------------------------------------------------
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=("calib", "funny"))
+    ap.add_argument("command", choices=("calib", "funny", "connected"))
     ap.add_argument("sub", nargs="?", choices=("sample", "bar", "vote", "judge", "score"))
     ap.add_argument("--env-file")
     ap.add_argument("--writer", default=s2.WRITER)
@@ -525,6 +540,9 @@ def main() -> None:
         if not pathlib.Path(a.env_file).is_file():
             raise SystemExit(f"--env-file {a.env_file} not found; from a worktree use the main checkout's backend/.env")
         load_dotenv(a.env_file, override=True)
+    if a.command == "connected":
+        connected_export(a.writer)
+        return
     if a.command == "funny":
         res = stored()
         model = a.model or (res or {}).get("chosen")

@@ -691,7 +691,8 @@ def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path 
     out(f"{len(sft)} rows from {len(bits)} bits; dropped {report['dropped']}; limit {report['limit']}")
     out("stems (stem, rows, share): " + "; ".join(f"{s} {k} {x:.1%}" for s, k, x in t["stems"]))
     out("topics (subject, rows, share): " + "; ".join(f"{s} {k} {x:.1%}" for s, k, x in t["topics"]))
-    out("now `python -m sim.s2_data gate " + ("--funny " if extra else "") + "--record`")
+    flag = {SFT_FUNNY: "--funny ", SFT_CONN: "--conn "}.get(sft_file, "")
+    out(f"now `python -m sim.s2_data gate {flag}--record`")
     return manifest
 
 
@@ -724,6 +725,8 @@ def verdict(nums: dict) -> dict:
 
 
 SFT_FUNNY, MANIFEST_FUNNY = "sft_S2_funny.jsonl", "manifest_S2_funny.json"
+# connected only (D-133 after Exp 45 failed, the user, 2026-12-01): judge v2 keeps the lines one bit; no funny judge
+SFT_CONN, MANIFEST_CONN = "sft_S2_conn.jsonl", "manifest_S2_conn.json"
 
 
 def score(d: pathlib.Path | None = None, sft_file: str = SFT_FILE, manifest_file: str = MANIFEST_FILE) -> dict:
@@ -746,6 +749,11 @@ def run(sft_sha8: str = "") -> dict:
 def run_funny(sft_sha8: str = "") -> dict:
     """The gate over the filtered export (D-133), recorded apart from the unfiltered one."""
     return score(sft_file=SFT_FUNNY, manifest_file=MANIFEST_FUNNY)
+
+
+def run_conn(sft_sha8: str = "") -> dict:
+    """The gate over the connected-only export (D-133, after Exp 45's negative result): the data S2 trains on."""
+    return score(sft_file=SFT_CONN, manifest_file=MANIFEST_CONN)
 
 
 def stored(name: str = NAME) -> dict | None:
@@ -796,6 +804,7 @@ def main() -> None:
     ap.add_argument("--record", action="store_true", help="gate: save the numbers as reports/metrics/s2_data.json")
     ap.add_argument("--extend", type=int, help="pool: grow the frozen training split by this many bits (even); then write and label the new ones")
     ap.add_argument("--funny", action="store_true", help="gate: score the filtered export (sft_S2_funny.jsonl) instead of the unfiltered one")
+    ap.add_argument("--conn", action="store_true", help="gate: score the connected-only export (sft_S2_conn.jsonl), the data S2 trains on")
     a = ap.parse_args()
     if a.env_file:
         from dotenv import load_dotenv
@@ -853,9 +862,12 @@ def main() -> None:
     if a.command == "export":
         export(a.writer)
         return
-    res = score(sft_file=SFT_FUNNY, manifest_file=MANIFEST_FUNNY) if a.funny else score()
+    kind = "_conn" if a.conn else "_funny" if a.funny else ""
+    files = {"_conn": (SFT_CONN, MANIFEST_CONN), "_funny": (SFT_FUNNY, MANIFEST_FUNNY), "": (SFT_FILE, MANIFEST_FILE)}[kind]
+    res = score(sft_file=files[0], manifest_file=files[1])
     if a.record:
-        res = cache.run_or_load(NAME + "_funny" if a.funny else NAME, run_funny if a.funny else run, rerun=True, sft_sha8=res["sft_sha8"])
+        fn = {"_conn": run_conn, "_funny": run_funny, "": run}[kind]
+        res = cache.run_or_load(NAME + kind, fn, rerun=True, sft_sha8=res["sft_sha8"])
     print(table(res))
 
 
