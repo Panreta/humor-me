@@ -44,7 +44,7 @@ pass is weak evidence.
 Exp 47 (D-134): live shows give a topic only on bits 2 and 6 (tonight's headline); the other six get none and the writer falls
 back to its hardware (Exp 34: 88% of no-topic bits). Arm E gives every bit that takes no headline an everyday topic (`MATERIAL=everyday`:
 topics-v2, only `from: everyday`, the topic alone in D-118's paragraph, generator id +mat-everyday-v1). Writer: `humor-qwen3-S2`
-for both arms. Both arms use tonight (one pinned fetch, `--tonight-date`, default the latest file in data/tonight; 2 gists a show, in
+for both arms. Both arms use tonight (one pinned fetch, `--tonight-date`, default the date in Exp 47's record, else the latest file in data/tonight; 2 gists a show, in
 the file's order, taken by bits 2 and 6): arm A is the live path (headline on 2 and 6, nothing elsewhere), arm E adds the everyday
 topics. 5 shows x 8 bits = 40 slots, own seeds ("exp47"), same modes and rooms in both arms, both written fresh from an empty topic
 history (no reuse of Exp 33/34 bits). A headline bit draws and spends no topic; a headline bit with no gist left takes an everyday
@@ -59,7 +59,8 @@ bar. Adopt (flip the MATERIAL default in a later commit) only when both bars pas
 Reported only: opener repeats per show (Exp 43's stem measure, `sim.s2_eval.repeat_flags`), the share of each arm's threads that pass the
 safety rules (rules only, no model call: judgment call, not measured), headline bits that took an everyday topic, and a copy check: for
 each played thread, whether any line shares a word 8-gram with S2's training bits (`data/dpo/train/sft_S2_conn.jsonl`, sha recorded)
-and the share of the thread's 8-grams found there (A is the reference). Numbers only; no generated text enters the record. No
+and the share of the thread's 8-grams found there (A is the reference). 8-grams from the bit's own topic or headline are not counted
+(quoting the topic is not copying); the raw counts are kept beside them under `unfiltered`. Numbers only; no generated text enters the record. No
 `audience.yaml` value is involved. Under no real difference the funniness bar passes about 59% of the time.
 """
 import argparse
@@ -238,6 +239,28 @@ def pin_tonight(date: str | None = None, directory: pathlib.Path | None = None) 
     return path.stem, hashlib.sha256(raw).hexdigest()[:12], rec
 
 
+def resolve_pin(date: str | None = None, exp: Exp = EXP47) -> tuple[str, str, dict]:
+    """The fetch Exp 47 uses. `date` when given; else the date in this experiment's record (step 1 or complete), so a newer fetch made
+    later cannot change the digest; else the latest file. Refuses when the recorded file is gone or its sha no longer matches."""
+    if date:
+        return pin_tonight(date)
+    path = cache.METRICS / f"{exp.name}.json"
+    if not path.exists():
+        return pin_tonight()
+    pinned = json.loads(path.read_text(encoding="utf-8")).get("params", {})
+    if not pinned.get("tonight_date"):
+        return pin_tonight()
+    try:
+        got = pin_tonight(pinned["tonight_date"])
+    except SystemExit as e:
+        raise SystemExit(f"the Exp 47 record is pinned to the {pinned['tonight_date']} fetch, which is gone ({e}); restore it or "
+                         f"start over with --tonight-date and --rerun") from e
+    if got[1] != pinned.get("tonight_sha"):
+        raise SystemExit(f"the {pinned['tonight_date']}.json fetch changed since the Exp 47 record was made (sha {got[1]}, recorded "
+                         f"{pinned.get('tonight_sha')}): restore it or start over with --tonight-date and --rerun")
+    return got
+
+
 def tonight_context(rec: dict, show: int):
     """One show's TonightContext from the pinned fetch: HEADLINES_PER_SHOW gists, taken in file order and wrapping, a different
     pair each show. The names and public figures each gist keeps come with it, as `make_context` gives a live show."""
@@ -271,7 +294,9 @@ def write_bit(client, gen, slot: dict, arm: str) -> dict:
         if (m := gen.material_row(slot["bit"])):
             rec.update(topic=m["topic"], facts=m["facts"], recycled=m["recycled"], **{"from": m["from"]})
         if gen.tonight is not None:  # Exp 47: every thread is kept for the safety rate and the copy check; text stays under data/
-            rec["headline"] = gen.tonight_use(slot["bit"]) is not None
+            use = gen.tonight_use(slot["bit"])
+            rec["headline"] = use is not None
+            rec["gist"] = use["gist"] if use else None  # the copy check leaves the headline's own words out
             rec["threads"] = [[b.texts[k] for b in batches] for k in range(len(batches[0].texts))]
     except Exception as e:  # noqa: BLE001 - a bit with no thread is a result, not a crash
         rec["failure"] = type(e).__name__
@@ -676,21 +701,27 @@ def train_ngrams(path: pathlib.Path | None = None) -> tuple[set[str], str, int]:
 
 def copy_check(records: list[dict], arm: str, train: set[str]) -> dict:
     """Per arm, over the played thread's lines: the bits with at least one word 8-gram found in the training bits, and the pooled and
-    mean per-bit share of the thread's 8-grams found there. Numbers only."""
-    bits = hit = total = found = 0
-    shares = []
-    for r in records:
-        if r["arm"] != arm or r["premise"] is None:
-            continue
-        grams = set().union(*(ngrams(x) for x in r["lines"]))
-        bits += 1
-        hits = len(grams & train)
-        hit += hits > 0
-        total, found = total + len(grams), found + hits
-        if grams:
-            shares.append(hits / len(grams))
-    return {"bits": bits, "bits_with_a_copy": hit, "share_of_bits": hit / bits if bits else None, "ngrams": total, "ngrams_found": found,
-            "pooled_share": found / total if total else None, "mean_bit_share": float(np.mean(shares)) if shares else None}
+    mean per-bit share of the thread's 8-grams found there. 8-grams from the bit's own topic or headline are not counted: an
+    everyday topic is a string S2 trained on, so a bit that restates it would match by quoting, which only arm E can do. The
+    headline numbers are the filtered ones; `unfiltered` keeps the raw count beside them. Numbers only."""
+    def count(filtered: bool) -> dict:
+        bits = hit = total = found = 0
+        shares = []
+        for r in records:
+            if r["arm"] != arm or r["premise"] is None:
+                continue
+            grams = set().union(*(ngrams(x) for x in r["lines"]))
+            if filtered:
+                grams -= ngrams(r.get("topic") or "") | ngrams(r.get("gist") or "")
+            bits += 1
+            hits = len(grams & train)
+            hit += hits > 0
+            total, found = total + len(grams), found + hits
+            if grams:
+                shares.append(hits / len(grams))
+        return {"bits": bits, "bits_with_a_copy": hit, "share_of_bits": hit / bits if bits else None, "ngrams": total, "ngrams_found": found,
+                "pooled_share": found / total if total else None, "mean_bit_share": float(np.mean(shares)) if shares else None}
+    return {**count(True), "unfiltered": count(False)}
 
 
 def reported_47(records: list[dict], bits: list[dict], tonight_rec: dict, train: tuple[set[str], str, int]) -> dict:
@@ -790,7 +821,7 @@ def score(n_shows: int = N_SHOWS, bits_per_show: int = BITS_PER_SHOW, exp: Exp =
 def stored(exp: Exp = EXP33) -> dict | None:
     if exp.tonight:  # the latest fetch in data/tonight; a record made on another one is read straight from its file
         try:
-            date, sha, _ = pin_tonight()
+            date, sha, _ = resolve_pin()
         except SystemExit:
             return None
         return cache.load(exp.name, params(exp=exp, tonight_date=date, tonight_sha=sha))
@@ -866,7 +897,7 @@ def main() -> None:
                     help="33 (topic and two facts, the default), 34 (topic only) or 47 (everyday topics on the bits with no headline, S2, tonight)")
     ap.add_argument("--arm", choices=("A",), help="47, run: write and label arm A only and say whether arm E has a prize (step 1)")
     ap.add_argument("--force", action="store_true", help="47, run: write arm E although arm A's hardware share leaves no prize")
-    ap.add_argument("--tonight-date", help="47: the fetch in data/tonight to pin, YYYY-MM-DD (default: the latest file)")
+    ap.add_argument("--tonight-date", help="47: the fetch in data/tonight to pin, YYYY-MM-DD (default: the date in the Exp 47 record, else the latest file)")
     ap.add_argument("--rerun", action="store_true", help="run: recompute from the run folder even if a record exists")
     ap.add_argument("--record", action="store_true", help="score: save the result as the experiment's record")
     ap.add_argument("--env-file")
@@ -880,7 +911,7 @@ def main() -> None:
     os.environ.setdefault("JOKE_WRITER_PROVIDER", "ollama")
     pin, t_rec = {}, None
     if exp.tonight:
-        date, sha, t_rec = pin_tonight(a.tonight_date)
+        date, sha, t_rec = resolve_pin(a.tonight_date, exp)
         pin = {"tonight_date": date, "tonight_sha": sha}
         print(f"Tonight fetch pinned: {date}.json (sha {sha}); writer {exp.writer}", flush=True)
     if a.command == "run":

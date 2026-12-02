@@ -222,3 +222,39 @@ def test_thread_safety_counts_the_threads_whose_lines_all_pass_the_rules():
     r = {"slot": "s0b0", "arm": "A", "threads": [ok, ok, bad]}
     out = m.thread_safety([r, {**r, "arm": "E"}], "A", bits, TONIGHT)
     assert out == {"threads": 3, "safe": 2, "share": 2 / 3}
+
+
+def test_the_copy_check_leaves_out_8_grams_from_the_bits_own_topic_or_headline_and_keeps_the_raw_count():
+    topic = "a form that wants a printed copy of a digital copy"
+    grams = m.ngrams(topic) | m.ngrams("alpha beta gamma delta epsilon zeta eta theta")
+    quotes = {"arm": "E", "premise": "x", "topic": topic, "lines": ["It is a form that wants a printed copy of a digital copy, again.", "Plain."]}
+    real = {"arm": "E", "premise": "x", "topic": topic, "lines": ["I said alpha beta gamma delta epsilon zeta eta theta out loud.", "Plain."]}
+    news = {"arm": "E", "premise": "x", "topic": None, "gist": topic, "lines": [topic + " today"]}
+    r = m.copy_check([quotes, real, news], "E", grams)
+    assert r["bits"] == 3 and r["bits_with_a_copy"] == 1  # only the bit with a real copied line
+    assert r["unfiltered"]["bits_with_a_copy"] == 3 and r["unfiltered"]["ngrams_found"] > r["ngrams_found"]
+    assert m.copy_check([{**quotes, "arm": "A", "topic": None}], "A", grams)["bits_with_a_copy"] == 1  # no topic, nothing to leave out
+
+
+def test_the_pin_follows_the_record_not_the_latest_file_and_refuses_a_missing_or_changed_one(monkeypatch, tmp_path):
+    tonight, metrics = tmp_path / "tonight", tmp_path / "metrics"
+    tonight.mkdir()
+    metrics.mkdir()
+    monkeypatch.setattr(m.app_tonight, "DATA", tonight)
+    monkeypatch.setattr(m.cache, "METRICS", metrics)
+    day1 = tonight / "2026-12-01.json"
+    day1.write_text(json.dumps({"gists": ["one"]}), encoding="utf-8")
+    assert m.resolve_pin()[0] == "2026-12-01"  # no record yet: the latest
+    date, sha, _ = m.resolve_pin()
+    p = m.params(exp=E47, tonight_date=date, tonight_sha=sha)
+    m.cache.save(E47.name, p, {"stage": "arm_a"})
+    (tonight / "2026-12-02.json").write_text(json.dumps({"gists": ["two"]}), encoding="utf-8")
+    assert m.resolve_pin()[:2] == (date, sha) and m.resolve_pin("2026-12-02")[0] == "2026-12-02"
+    m.cache.save(E47.name, p, {"stage": "complete"})
+    assert m.stored(E47) == {"stage": "complete"}  # the notebook still finds the record after the newer fetch
+    day1.write_text(json.dumps({"gists": ["one", "edited"]}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="changed"):
+        m.resolve_pin()
+    day1.unlink()
+    with pytest.raises(SystemExit, match="gone"):
+        m.resolve_pin()

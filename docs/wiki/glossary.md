@@ -59,7 +59,7 @@ laughs. A crowd-work exchange (banter with the audience) counts as its own bit.
 | **Topic list** | A list of everyday situations; each bit gets one that no show on this laptop has used yet, and about 1 bit in 3 takes a robot-life topic ([material](material.md), D-117) |
 | **Topic only** | The `MATERIAL=topic` setting: each bit gets a topic and no robot facts, with its own instruction to the writer; tested against the old bits in Exp 34 ([material](material.md), D-118) |
 | **Everyday topic** | A plain human situation (a group chat, a gift receipt) from the topics-v2 list, seen by the robot from outside. The `MATERIAL=everyday` setting gives one to every bit that has no news headline, so the writer does not fall back to talking about its own battery ([material](material.md), D-134, Exp 47) |
-| **Copy check** | A check that a written bit is not lifted from the writer's training bits: we count how many runs of 8 words in a bit also appear in the training bits. It is a number, no text is kept (D-134, Exp 47) |
+| **Copy check** | A check that a written bit is not lifted from the writer's training bits: we count how many runs of 8 words in a bit also appear in the training bits (runs that come from the bit's own topic or headline are left out). It is a number, no text is kept (D-134, Exp 47) |
 | **Mode (persona)** | One of six comedic attitudes from HumorGen: Neurotic, Cynic, Observer, Wordsmith, Optimist, Absurdist. Modes of the one identity, not separate characters |
 | **Set planner** | Before the show: outlines 6–10 bit specs (premise, mode, length, hooks) |
 | **Bit writer (generator)** | Writes the jokes for one bit spec, K candidates per beat |

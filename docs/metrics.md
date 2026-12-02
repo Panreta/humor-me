@@ -1308,7 +1308,7 @@ Decision: [D-134](agent/decisions-detail.md#d-134). Raw: `reports/metrics/materi
 | Opener repeats per show, A and E | pending | reported only |
 | Threads passing the safety rules, A and E | pending | reported only |
 | Headline bits that took an everyday topic | pending | reported only |
-| Copy check: bits sharing a word 8-gram with S2's training bits, A and E | pending | reported only |
+| Copy check: bits sharing a word 8-gram with S2's training bits, A and E (8-grams from the bit's own topic or headline are not counted; raw counts kept beside) | pending | reported only |
 
 How to run it (4 workers at most, one thread per math library; the writer needs Ollama with `OLLAMA_NUM_PARALLEL=3` and `OLLAMA_CONTEXT_LENGTH=8192`, the judge `ANTHROPIC_API_KEY`):
 ```
@@ -1318,4 +1318,4 @@ python -m sim.material run --exp 47 --env-file backend/.env
 python -m sim.material review --exp 47
 python -m sim.material score --exp 47 --record
 ```
-Add `--tonight-date YYYY-MM-DD` to each command to pin a fetch other than the latest in `data/tonight/`. Step 2 refuses with "no prize: stop" when step 1 found A at 15% or less; `--force` writes arm E anyway. `review` refuses when the hardware bar was not met: the pairs are only judged after it.
+The fetch is pinned by step 1 (the latest in `data/tonight/`, or `--tonight-date YYYY-MM-DD`); later steps reuse the date in the record, so a newer fetch does not move it. They refuse if that file is gone or changed. Step 2 refuses with "no prize: stop" when step 1 found A at 15% or less; `--force` writes arm E anyway. `review` refuses when the hardware bar was not met: the pairs are only judged after it.
