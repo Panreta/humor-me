@@ -382,14 +382,14 @@ def tonight_for(prompt: dict, days: dict[str, dict]):
     return app_tonight.TonightContext(day["facts"], day["market"], gists, allowed_names=day["names"], allowed_people=day["people"])
 
 
-def new_generator(client, prompt: dict, days: dict[str, dict]):
-    """The generator a show would hold when it reaches this bit: live prompt, material off, premises told, and for the tonight
-    half the day's context."""
+def new_generator(client, prompt: dict, days: dict[str, dict], prompt_id: str | None = None):
+    """The generator a show would hold when it reaches this bit: live prompt (or `prompt_id`, Exp 48), material off, premises
+    told, and for the tonight half the day's context."""
     material = None
     if prompt.get("topic"):  # D-132: the topic variant of material (D-118) with this prompt's topic as the only one to draw
         material = material_mod.ShowMaterial(seed=0, facts=[], topics=[(prompt["topic"], bool(prompt.get("adult")), "everyday")],
                                              variant=material_mod.TOPIC)
-    gen = generate.ThreadGenerator(client, prompt_id=generate.PROMPT_ID, told=prompt["told"], material=material)
+    gen = generate.ThreadGenerator(client, prompt_id=prompt_id or generate.PROMPT_ID, told=prompt["told"], material=material)
     if (t := tonight_for(prompt, days)) is not None:
         gen.set_tonight(t)
     return gen
@@ -481,9 +481,9 @@ def check_threads(threads: list[dict], live_safety, age: str) -> bool:
     return infra
 
 
-def write_bit(client, live_safety, prompt: dict, days: dict[str, dict]) -> dict:
+def write_bit(client, live_safety, prompt: dict, days: dict[str, dict], prompt_id: str | None = None) -> dict:
     cap = Capture(client)
-    gen = new_generator(hinted(cap, prompt), prompt, days)
+    gen = new_generator(hinted(cap, prompt), prompt, days, prompt_id)
     set_allow(live_safety, prompt, days)
     bad0 = client.bad_replies
     start = time.perf_counter()
