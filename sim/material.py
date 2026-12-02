@@ -753,6 +753,15 @@ def a_dir(n_shows: int, bits_per_show: int, exp: Exp) -> pathlib.Path | None:
     return run_dir(n_shows, bits_per_show, exp.slot_seed, exp=EXP33) if exp.reuse_a else None
 
 
+def judge_gaps(verdicts: dict) -> None:
+    """Exp 47 records nothing while a bit has no verdict: a gate or bar read off a partly labelled arm is not the pre-registered
+    measure. Answered verdicts are cached, so a rerun asks only for the missing ones."""
+    missing = sum(v is None for v in verdicts.values())
+    if missing:
+        raise SystemExit(f"the hardware judge gave no verdict on {missing} of {len(verdicts)} bits (ANTHROPIC_API_KEY missing, or the "
+                         f"provider failing); nothing was recorded. Fix it and rerun the same command: written bits and verdicts are kept.")
+
+
 def prize_gate(records_a: list[dict], verdicts: dict) -> dict:
     """Exp 47's step 1, fixed before any data: arm A's hardware share over all its bits. At most MAX_SHARE_B means no prize (the writer
     is already off its hardware with no topic), so arm E is not written. No share at all (the judge answered nothing) is no gate: stop."""
@@ -783,6 +792,7 @@ def run(n_shows: int = N_SHOWS, bits_per_show: int = BITS_PER_SHOW, seed: str | 
     if exp.gate:
         recs_a = generate_bits(client, bits, directory, slot_seed, exp=exp, tonight_rec=t_rec, arms=("A",))
         verdicts_a = label_all(judge, recs_a, directory)
+        judge_gaps(verdicts_a)
         gate = prize_gate(recs_a, verdicts_a)
         if arm_only:
             regex = share([regex_hardware(r) for r in recs_a if r["premise"] is not None])
@@ -795,6 +805,8 @@ def run(n_shows: int = N_SHOWS, bits_per_show: int = BITS_PER_SHOW, seed: str | 
         gate["forced"] = not gate["prize"]
     records = generate_bits(client, bits, directory, slot_seed, exp=exp, a_source=source, tonight_rec=t_rec)
     verdicts = label_all(judge, records, directory, (source,) if source else ())
+    if exp.gate:
+        judge_gaps(verdicts)
     rep = reported_47(records, bits, t_rec, train_ngrams()) if exp.tonight else None
     res = summarize(records, verdicts, read_answers(directory), on_gpu=tc.writer_on_gpu(directory), exp=exp, reported=rep)
     return {**res, "stage": "complete", "prize_gate": gate} if exp.gate else res
@@ -906,6 +918,8 @@ def main() -> None:
     if (a.arm or a.force or a.tonight_date) and not exp.gate:
         ap.error("--arm, --force and --tonight-date belong to --exp 47")
     if a.env_file:
+        if not pathlib.Path(a.env_file).is_file():  # load_dotenv skips a missing file silently; the judge then fails on every bit
+            ap.error(f"--env-file {a.env_file} does not exist (it is gitignored, so a new worktree has none)")
         from dotenv import load_dotenv
         load_dotenv(a.env_file, override=True)
     os.environ.setdefault("JOKE_WRITER_PROVIDER", "ollama")

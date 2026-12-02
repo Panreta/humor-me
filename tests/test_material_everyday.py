@@ -258,3 +258,11 @@ def test_the_pin_follows_the_record_not_the_latest_file_and_refuses_a_missing_or
     day1.unlink()
     with pytest.raises(SystemExit, match="gone"):
         m.resolve_pin()
+
+
+def test_judge_gaps_refuses_a_partly_labelled_arm():
+    # Exp 47's first run recorded "no prize" off 0 of 40 verdicts because the API key was missing
+    from sim import material as m
+    m.judge_gaps({"a": True, "b": False})
+    with pytest.raises(SystemExit, match="no verdict on 1 of 2"):
+        m.judge_gaps({"a": True, "b": None})
