@@ -31,7 +31,7 @@ Opener stem = the first two words of line 1, lowercased, quotes straightened.
 
 Funniness and connectedness filter (D-133, Exp 45): `sim/s2_funny.py`, calibrated on 80 of the user's answers (120 after a borderline score); `export` here stays the unfiltered path.
 
-Gate (proposed, the user confirms): rows at least 1,200; no stem over 5% of rows; the four commonest stems at most 20% together;
+Gate (the user, 2026-12-01): rows at least 800 (proposed 1,200; lowered after the connected-only export gave 869, above S's 728); no stem over 5% of rows; the four commonest stems at most 20% together;
 hardware words in at most 15% of first lines (gates; the user confirmed 15%, 2026-12-01: topics about the robot's own parts raised hardware jokes
 in Exp 33 and 34). If too many bits drop, say so. `--opener-hint` (write, topup) is the built fallback: each bit is asked to open in an assigned style at
 generation only, the exported prompt stays plain; its default is decided after the pilot.
@@ -697,8 +697,10 @@ def export(writer: str, root: pathlib.Path | None = None, out_dir: pathlib.Path 
 
 
 # --- the data gate -------------------------------------------------------------------------------------------------------
-# Proposed, the user confirms (D-132). Not in force until they say so; `gate` prints pass or fail against these.
-BARS = {"rows_min": 1200, "stem_share_max": STEM_CAP, "top4_share_max": 0.20, "hardware_share_max": 0.15}
+# D-132. Rows: proposed 1,200, lowered to 800 by the user (2026-12-01) after the connected-only export gave 869 (S trained on 728);
+# a judgment call made after seeing the result, not measured. The other bars are as proposed.
+BARS_STATUS = "confirmed by the user 2026-12-01; rows lowered from the proposed 1,200 to 800 after the first gate (869 rows)"
+BARS = {"rows_min": 800, "stem_share_max": STEM_CAP, "top4_share_max": 0.20, "hardware_share_max": 0.15}
 
 
 def first_line(completion: str) -> str:
@@ -736,7 +738,7 @@ def score(d: pathlib.Path | None = None, sft_file: str = SFT_FILE, manifest_file
         raise SystemExit(f"no {path}: run `export` first")
     nums = gate_numbers(dt.read_jsonl(path))
     manifest = dp._read(d / manifest_file) or {}
-    return {**nums, **verdict(nums), "bars": BARS, "bars_status": "proposed, the user confirms",
+    return {**nums, **verdict(nums), "bars": BARS, "bars_status": BARS_STATUS,
             "dropped": manifest.get("dropped"), "bits_with_a_usable_thread": manifest.get("bits_with_a_usable_thread"),
             "sft_sha8": dt.sha(path)}
 
@@ -765,7 +767,7 @@ def table(res: dict) -> str:
     c = res["checks"]
     mark = lambda ok: "pass" if ok else "FAIL"  # noqa: E731
     return "\n".join([
-        "| Check | Result | Bar (proposed) |", "|---|---|---|",
+        "| Check | Result | Bar (D-132) |", "|---|---|---|",
         f"| Rows | {res['rows']} | at least {BARS['rows_min']}: {mark(c['rows'])} |",
         f"| Commonest opener stem | {res['max_stem']!r} {res['max_stem_share']:.1%} | at most {BARS['stem_share_max']:.0%}: {mark(c['max_stem_share'])} |",
         f"| Four commonest stems together | {res['top4_share']:.1%} | at most {BARS['top4_share_max']:.0%}: {mark(c['top4_share'])} |",

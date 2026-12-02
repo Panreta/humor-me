@@ -95,7 +95,7 @@ def test_the_cheapest_passing_judge_is_chosen_and_none_means_no_filter():
 def test_projection_multiplies_the_rates_and_says_how_many_bits_the_gate_needs():
     p = sf.projection(2200, connected_rate=0.8, funny_rate=0.5, cap_keep=0.65)
     assert p["rows_per_bit"] == pytest.approx(0.26) and p["projected_rows"] == pytest.approx(572)
-    assert p["bits_for_bar"] == 4616 and p["bar_rows"] == 1200 == s2.BARS["rows_min"]
+    assert p["bits_for_bar"] == 3077 and p["bar_rows"] == 800 == s2.BARS["rows_min"]
     assert sf.projection(100, 0.8, 0.0)["bits_for_bar"] is None
 
 

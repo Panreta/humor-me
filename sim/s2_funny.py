@@ -35,7 +35,7 @@ with the first 80. Allowed once, only on a borderline score.
 
 Filtered export. Per bit, threads in Haiku's rank order, the first that is judge-v2 connected AND funny-judge yes AND under the stem
 cap (`s2_data.select`); a thread the cap would refuse is never judged; connectedness is asked before funniness (cheapest first).
-Otherwise the bit is dropped. The 1,200-row gate bar is the user's to change after the calibration; `projection` says what the pass
+Otherwise the bit is dropped. The row bar (1,200 proposed, 800 after the user's change on 2026-12-01) is the user's to change; `projection` says what the pass
 rates imply, and `sim.s2_data pool --extend N` grows the pool.
 """
 import argparse

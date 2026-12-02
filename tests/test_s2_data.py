@@ -351,7 +351,7 @@ def test_gate_passes_a_varied_set_and_fails_each_bar_separately():
     varied = [f"w{i % 30} x{i % 30}" for i in range(1500)]
     res = s2.verdict(s2.gate_numbers(rows_with(varied)))
     assert res["passes"] and all(res["checks"].values()) and res["hardware_ok"]
-    few = s2.verdict(s2.gate_numbers(rows_with(varied[:1000])))
+    few = s2.verdict(s2.gate_numbers(rows_with(varied[:799])))
     assert not few["passes"] and not few["checks"]["rows"] and few["checks"]["max_stem_share"]
     heavy = s2.verdict(s2.gate_numbers(rows_with(["i just"] * 100 + varied[:1300])))
     assert not heavy["checks"]["max_stem_share"] and not heavy["passes"]
@@ -382,7 +382,7 @@ def test_gate_and_export_end_to_end_on_a_tiny_set(tmp_path):
     d = tmp_path
     (d / s2.SFT_FILE).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     res = s2.score(d)
-    assert res["rows"] == 60 and not res["checks"]["rows"] and res["bars_status"].startswith("proposed")
+    assert res["rows"] == 60 and not res["checks"]["rows"] and res["bars_status"] == s2.BARS_STATUS
     assert "FAIL" in s2.table(res)
 
 
