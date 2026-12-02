@@ -171,6 +171,10 @@ def score(root: pathlib.Path | None = None) -> dict:
         sub = [i["hash"] for i in sample["items"] if i["half"] == half]
         by_half[half] = {"n": len(sub), "agree": sum(v[h] == (answers[h] == "y") for h in sub),
                          "user_one_bit": sum(answers[h] == "y" for h in sub), "judge_connected": sum(bool(v[h]) for h in sub)}
+    changes = {h: c for h, c in read_labels(root).get("changes", {}).items() if h in hs}
+    first = [(changes[h]["was"] if h in changes else answers[h]) == "y" for h in hs]
+    out["changed_after_judging"] = len(changes)  # relabelled on a second look after the verdicts were seen: weaker evidence
+    out["user_one_bit_as_first_labelled"] = sum(first)
     return {**out, "status": "done", "confusion": conf, "agree": agree, "disagree": disagree, "agreement": agree / len(hs),
             "agreement_ci": jc.wilson(agree, len(hs)), "kappa": jc.kappa(judge, user), "balanced_accuracy": jc.balanced_accuracy(judge, user),
             "user_one_bit": sum(user), "user_one_bit_ci": jc.wilson(sum(user), len(hs)), "judge_connected": sum(judge),
