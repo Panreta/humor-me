@@ -100,6 +100,19 @@ def test_trusted_needs_under_40_percent_disagreement_and_both_kinds_right(tmp_pa
     assert r["precision"] == pytest.approx(12 / 17) and r["user_one_bit"] == 14 and r["judge_connected"] == 17
 
 
+def test_a_relabel_after_judging_is_counted_and_the_first_answer_kept(tmp_path, monkeypatch):
+    r = scored(tmp_path, monkeypatch, [True] * 16 + [False] * 4, [True] * 20)
+    s = cc.freeze(tmp_path)
+    state = cc.read_labels(tmp_path)
+    h = s["items"][16]["hash"]
+    state["answers"][h] = "y"
+    state["changes"] = {h: {"was": "n", "now": "y"}}
+    dp._write(cc.labels_path(tmp_path), state)
+    r2 = cc.score(tmp_path)
+    assert r["changed_after_judging"] == 0 and r2["changed_after_judging"] == 1
+    assert r2["user_one_bit"] == 17 and r2["user_one_bit_as_first_labelled"] == 16
+
+
 def test_eight_disagreements_void_the_judge(tmp_path, monkeypatch):
     user = [True] * 12 + [False] * 8
     judge = [True] * 20
