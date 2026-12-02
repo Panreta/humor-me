@@ -215,10 +215,14 @@ def load_cands(writer: str, root: pathlib.Path | None = None) -> tuple[dict, lis
     if not path.exists():
         raise SystemExit(f"no labels at {path}: run `python -m sim.s2_data label` first")
     rows = dt.read_jsonl(path)
-    if dt.label_summary(rows)["missing"]:
-        raise SystemExit("some pairs are not labelled yet: rerun `label` until none is missing")
-    bits = {p["id"]: (p, rec) for p, rec in dt.written_bits("train", writer, pool, root)}
-    return pool, s2.candidates(rows, bits)
+    # `write` may still be running: a bit written during `label` has missing pairs, and one written after has no rows. The sample
+    # takes only fully labelled bits (the export still refuses any missing pair).
+    partial = {r["bit"] for r in rows if r["status"] == "missing"}
+    labelled = {r["bit"] for r in rows} - partial
+    if partial:
+        print(f"skipping {len(partial)} bits with unlabelled pairs (written while `label` ran)", file=sys.stderr)
+    bits = {p["id"]: (p, rec) for p, rec in dt.written_bits("train", writer, pool, root) if p["id"] in labelled}
+    return pool, s2.candidates([r for r in rows if r["bit"] in labelled], bits)
 
 
 def build_sample(pool: dict, cands: list[dict], client, root: pathlib.Path | None = None, n: int = N_CALIB, seed: str = SEED) -> dict:

@@ -417,3 +417,19 @@ def test_after_the_top_up_a_borderline_result_is_final(tmp_path):
     votes_and_judges(tmp_path, t, user=lambda k: k < 30, judge=lambda k: k < 40)
     res = sf.score(tmp_path)
     assert res["status"] == "done" and res["borderline"] and res["chosen"] == "haiku", "no second top-up: the 120-bit result stands"
+
+
+def test_the_sample_takes_only_fully_labelled_bits_while_write_runs(tmp_path, monkeypatch):
+    pool = {"digest": "abcd1234", "prompts": [{"id": f"t{i:04d}", "split": "train", "half": s2.HALVES[i % 2]} for i in range(3)]}
+    dp._write(dp.pool_path(tmp_path), pool)
+    rows = [{"bit": "t0000", "i": 0, "j": 1, "status": "label"}, {"bit": "t0001", "i": 0, "j": 1, "status": "label"},
+            {"bit": "t0001", "i": 0, "j": 2, "status": "missing"}]
+    path = sf.dt.label_file(tmp_path, "train", "w")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    written = [(p, {"threads": []}) for p in pool["prompts"]]  # t0002 was written after label: no rows at all
+    monkeypatch.setattr(sf.dt, "written_bits", lambda *a, **k: written)
+    seen = {}
+    monkeypatch.setattr(sf.s2, "candidates", lambda r, b: seen.update(rows=r, bits=b) or [])
+    sf.load_cands("w", tmp_path)
+    assert set(seen["bits"]) == {"t0000"} and {r["bit"] for r in seen["rows"]} == {"t0000"}
