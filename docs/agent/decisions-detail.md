@@ -1962,6 +1962,8 @@ Decided by the user, 2026-11-28, after Exp 38. The list, its order and the defau
 
 **Pre-merge review (Opus).** The first build validated `writer` in the start message but dropped it twice, in `protocol.parse` and in `make_stack`, so every show would have run the default whatever the operator picked. Its tests caught both but never ran: they were run with the root venv, which has no FastAPI, so the file skipped. Fixed and run with `backend/.venv` (dev-log).
 
+**Addendum (2026-12-02): S, S2 and S2's two epoch variants join the list.** The user asked to try every trained writer in a practice show, and to keep all four. Added after C, in this order: `humor-qwen3-S` (B's SFT step, D-126), `humor-qwen3-S2` (D-132), `humor-qwen3-S2e1` and `humor-qwen3-S2e4` (S2's 1- and 4-epoch checkpoints, Exp 44). B stays the default and first. The labels say what the bench found: S2 repeats openers about as often as S (Exp 44, 35% against 38%, interval -20 to +15 points), and the 4-epoch variant repeats the most (46%). A practice show's simulated laughs do not read the joke text, so trying them there shows the openers but measures nothing. Judgment call, not measured: offering the test variants to the operator at all, and the label wording.
+
 ## <a id="d-128"></a>D-128 · 2026-11-28 — The tonight name check keeps gists whose names are allowed: Haiku types each flagged word (Exp 42) (user)
 Decided by the user, 2026-11-28 (the plan; the bars below are the plan's proposals, which the user confirms before the rescue runs on real data). Shipped **off**: `TONIGHT_RESCUE=1` turns it on, and the adoption PR flips the default only after the hand check passes.
 

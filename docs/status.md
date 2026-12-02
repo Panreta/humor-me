@@ -38,7 +38,7 @@ Learning the material from scratch (RL foundations → our experiments → Explo
 
 | Use | Provider / model | Notes |
 |---|---|---|
-| Live show loop | A writer the operator picks per show on Ollama, on this laptop: `humor-qwen3-B` (default), `qwen3:4b-instruct`, `humor-qwen3-C` (`JOKE_WRITER_PROVIDER=ollama`, D-127, D-109), one thread per call, 3 calls in parallel (D-110, needs `OLLAMA_NUM_PARALLEL=3`) | Exp 24 timed bonsai at p50 5.2 s, p95 6.9 s; Exp 38 found the trained writers fast enough. Free. Each show loads it first and refuses to start unless it is 100% on the GPU. Gemini Flash-Lite and Claude Haiku still work by setting the provider |
+| Live show loop | A writer the operator picks per show on Ollama, on this laptop: `humor-qwen3-B` (default), `qwen3:4b-instruct`, `humor-qwen3-C`, `humor-qwen3-S`, `humor-qwen3-S2`, `humor-qwen3-S2e1`, `humor-qwen3-S2e4` (`JOKE_WRITER_PROVIDER=ollama`, D-127, D-109), one thread per call, 3 calls in parallel (D-110, needs `OLLAMA_NUM_PARALLEL=3`) | Exp 24 timed bonsai at p50 5.2 s, p95 6.9 s; Exp 38 found the trained writers fast enough. Free. Each show loads it first and refuses to start unless it is 100% on the GPU. Gemini Flash-Lite and Claude Haiku still work by setting the provider |
 | Safety check | Claude `claude-haiku-5-5`, thinking off (`SAFETY_CHECK_*`, D-100) | p95 3.6 s per bit against a 7 s bar (moved from 3 s after the data); about $0.003 a show. Moved off Gemini's free tier for its 503s |
 | Offline pipeline (S4/S5) | Gemini `gemini-flash-latest` (`TRANSCRIPT_PIPELINE_MODEL`) | Paused with the transcript pipeline |
 | rJokes mode/safety labels | `Qwen/Qwen2.5-7B-Instruct` via `transformers`, greedy, on Explorer V100 | `explorer/label_modes.py`; vLLM can't run on Explorer's driver/GPUs |
