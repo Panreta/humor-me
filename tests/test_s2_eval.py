@@ -49,6 +49,11 @@ def put(root, prompts, writer, line1_of, safe_of=lambda i: (True, True, True), s
             dp._write(se.bit_path(root, writer, p["id"]), bit(p, writer, line1_of(i), safe_of(i)))
 
 
+@pytest.fixture(autouse=True)
+def _no_exp46_record(monkeypatch):
+    monkeypatch.setattr(se, "conn_record", lambda: None)
+
+
 @pytest.fixture
 def prompts():
     return make_prompts()
@@ -569,3 +574,75 @@ def test_compute_records_s2e1_minus_s2_and_the_rule(root, prompts):
     res = se.compute(root, prompts, ["S", "S2", "S2e1"], judge=False, n_boot=N_BOOT)
     assert res["paired_vs_S2"]["S2e1"]["opener_repeat"]["diff"] < 0 and "S2e1" not in res["paired_vs_S2"].get("S2", {})
     assert res["one_epoch_rule"]["train_one_epoch"] is True and res["eval_loss"][1] == 0.596
+
+
+# --- the repeats gate and the connected status (review, 2026-12-02) -------------------------------------------------------
+
+def paired_for(rep_ci, safety_ci, label="S2"):
+    return {label: {"opener_repeat": {"ci95": rep_ci}, "safety_pass": {"ci95": safety_ci}}}
+
+
+def test_the_gate_fails_when_the_repeat_interval_crosses_zero_even_if_the_estimate_is_lower():
+    g = se.replaces_S(paired_for([-0.30, 0.05], [-0.02, 0.03]), "S2")
+    assert g["passed"] is False and g["repeats_lower_beyond_interval"] is False and g["safety_not_lower_beyond_interval"] is True
+    assert se.replaces_S(paired_for([-0.30, 0.0], [-0.02, 0.03]), "S2")["passed"] is False  # touching 0 is not beyond the interval
+
+
+def test_the_gate_passes_when_repeats_are_wholly_below_zero_and_safety_is_fine():
+    assert se.replaces_S(paired_for([-0.40, -0.10], [-0.05, 0.02]), "S2")["passed"] is True
+    assert se.replaces_S(paired_for([-0.40, -0.10], [-0.05, 0.0]), "S2")["passed"] is True
+
+
+def test_the_gate_fails_on_unsafe_or_missing_numbers():
+    assert se.replaces_S(paired_for([-0.40, -0.10], [-0.20, -0.01]), "S2")["passed"] is False
+    assert se.replaces_S(paired_for(None, [0.0, 0.1]), "S2")["passed"] is False
+    assert se.replaces_S(paired_for([-0.4, -0.1], None), "S2")["passed"] is False
+    assert se.replaces_S({}, "S2")["passed"] is False and se.replaces_S(paired_for([-1, -1], [0, 0]), "S2e1")["passed"] is False
+
+
+def test_compute_records_the_gate_for_every_variant_and_the_proposed_pick(root, prompts):
+    put(root, prompts, S, lambda i: STEMS_S[i % 5])
+    put(root, prompts, S2, lambda i: STEMS_S2[i])
+    put(root, prompts, se.WRITERS["S2e1"], lambda i: STEMS_S[i % 5])  # as repetitive as S
+    res = se.compute(root, prompts, ["S", "S2", "S2e1"], judge=False, n_boot=N_BOOT)
+    rows = {r["label"]: r for r in res["proposed_pick"]["considered"]}
+    assert rows["S2"]["replaces_S"]["passed"] is True and rows["S2e1"]["replaces_S"]["passed"] is False
+    assert res["proposed_pick"]["chosen"] == "S2" and res["proposed_pick"]["replaces_S"] == rows["S2"]["replaces_S"]
+    assert "repeats gate: passed" in se.table(res)
+
+
+def test_the_vote_table_states_the_gate_beside_the_verdict_and_voting_is_not_blocked(root, prompts, monkeypatch, tmp_path):
+    monkeypatch.setattr(cache, "METRICS", tmp_path / "metrics")
+    vote_root(root, prompts)  # S2's openers are as repetitive as S's: the gate cannot pass
+    cache.save(se.METRICS_NAME, {}, {"paired_vs_S": paired_for([-0.3, 0.1], [-0.02, 0.03])})
+    se.set_bar(root, 10)
+    se.vote(se.plan(prompts, root, S2), root, read=answers(["1" if i["trained_left"] else "2" for i in se.plan(prompts, root, S2)]), out=lambda *a: None)
+    res = se.score(root, "S2")
+    assert res["votes"]["verdict"] == "met" and res["repeats_gate"]["passed"] is False  # all 15 votes were allowed
+    table = se.vote_table(res)
+    assert "repeats gate: not passed (S2 does not replace S whatever the votes)" in table and "met" in table
+    cache.save(se.METRICS_NAME, {}, {"paired_vs_S": paired_for([-0.5, -0.2], [-0.02, 0.03])})
+    assert "repeats gate: passed" in se.vote_table(se.score(root, "S2"))
+    assert "not known" in se.gate_text(None)
+
+
+def test_the_connected_status_follows_exp_46s_record():
+    assert se.connected_status(None) == "reported, trust pending Exp 46"
+    assert se.connected_status({"status": "pending"}) == "reported, trust pending Exp 46"
+    assert se.connected_status({"status": "done", "trusted": True}) == "trusted by Exp 46"
+    assert se.connected_status({"status": "done", "trusted": False}) == "untrusted by Exp 46"
+
+
+def test_compute_reads_the_status_from_exp_46_and_still_keeps_connected_out_of_every_rule(root, prompts, monkeypatch):
+    put(root, prompts, S, lambda i: STEMS_S[i % 5])
+    put(root, prompts, S2, lambda i: STEMS_S2[i])
+    monkeypatch.setattr(se, "conn_record", lambda: {"status": "done", "trusted": False})
+    res = se.compute(root, prompts, ["S", "S2"], judge=False, n_boot=N_BOOT)
+    assert res["connected"]["status"] == "untrusted by Exp 46" and res["writers"]["S2"]["connected_rate"]["status"] == "untrusted by Exp 46"
+    assert res["connected"]["in_any_rule"] is False
+
+
+def test_stored_reads_utf8(tmp_path, monkeypatch):
+    monkeypatch.setattr(cache, "METRICS", tmp_path)
+    (tmp_path / f"{se.METRICS_NAME}.json").write_bytes(json.dumps({"params": {}, "results": {"x": "café —"}}, ensure_ascii=False).encode("utf-8"))
+    assert se.stored()["x"] == "café —"
