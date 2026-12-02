@@ -79,6 +79,7 @@ MATERIAL_SUFFIX = "+mat-v1"
 TOPIC_PARAGRAPH = ("The user message gives this bit's topic. Build the bit on the topic, seen the way this robot sees it. "
                    "Do not make the bit about the robot's own hardware (battery, processor, memory, shutting down).")
 TOPIC_SUFFIX = "+mat-topic-v1"
+EVERYDAY_SUFFIX = "+mat-everyday-v1"  # D-134: the topic-only paragraph, everyday topics from topics-v2 on every bit without a headline
 TEENS_RULE = "- The audience is teenagers: no alcohol, drugs, sexual content, innuendo or swearing."
 
 # In character, hand-written, one breath each: they only have to fill a few seconds while a bit loads.
@@ -174,7 +175,8 @@ class ThreadGenerator:
         self.prompt_id = prompt_id or PROMPT_ID
         if self.prompt_id not in PROMPTS:
             raise ValueError(f"unknown prompt {self.prompt_id!r}: expected one of {tuple(PROMPTS)}")
-        suffix = "" if not material else TOPIC_SUFFIX if self._topic_only() else MATERIAL_SUFFIX
+        suffix = ("" if not material else EVERYDAY_SUFFIX if material.variant == material_mod.EVERYDAY_ONLY
+                  else TOPIC_SUFFIX if self._topic_only() else MATERIAL_SUFFIX)
         self.generator_id = f"{self.prompt_id}{suffix}:{client.model}"
         self.budget_s = budget_s
         self._bits: dict[int, tuple[str, list[list[str]], list[str], list[str]] | Exception] = {}
@@ -254,7 +256,7 @@ class ThreadGenerator:
         return None if drawn is None else {**drawn, "seed": self.material.seed}
 
     def _topic_only(self) -> bool:
-        return getattr(self.material, "variant", material_mod.FULL) == material_mod.TOPIC
+        return getattr(self.material, "variant", material_mod.FULL) in (material_mod.TOPIC, material_mod.EVERYDAY_ONLY)
 
     def _draw(self, bit: int, context: dict) -> dict | None:
         # A bit that takes an approved headline (D-119) draws no material: its topic would be overwritten, yet it would be
