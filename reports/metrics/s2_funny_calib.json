@@ -1,0 +1,17 @@
+{"params": {"bar": 0.75, "judge_digests": {"haiku": "627ab670", "opus": "17f79ebb"}, "rubric": "funny-v1", "sample_digest": "4a1fdb18", "votes_digest": "d97fb230"}, "results": {
+  "status": "done",
+  "bar": {"precision": 0.75, "min_yes": 16, "kappa": 0.4, "set_at": "2026-12-02T01:53:12+00:00"},
+  "proposed_bar": {"precision": 0.75, "min_yes": 16, "kappa": 0.4},
+  "rubric": "funny-v1",
+  "rubric_status": "drafted by Claude, the user edits",
+  "judge_v2": "28456acf",
+  "n": 80,
+  "answered": 80,
+  "sample_digest": "4a1fdb18",
+  "connected_rate": 0.926829268292683,
+  "models": {"haiku": {"n": 80, "tp": 20, "fp": 12, "fn": 31, "tn": 17, "agreement": 0.4625, "agreement_ci": [0.3574781238878701, 0.5709583563319731], "precision": 0.625, "precision_ci": [0.45254100589525126, 0.7706633153404079], "recall": 0.39215686274509803, "recall_ci": [0.27027144858027696, 0.5291508877483494], "kappa": -0.01895734597156389, "user_yes": 51, "user_yes_rate": 0.6375, "user_yes_ci": [0.5281059097698362, 0.7342936627574055], "judge_yes": 32, "judge_yes_rate": 0.4, "judge_yes_ci": [0.29961659273441493, 0.5095473545185001], "passes": false}, "opus": {"n": 80, "tp": 0, "fp": 0, "fn": 51, "tn": 29, "agreement": 0.3625, "agreement_ci": [0.26570633724259446, 0.47189409023016365], "precision": null, "precision_ci": null, "recall": 0.0, "recall_ci": [0.0, 0.07004901388726806], "kappa": 0.0, "user_yes": 51, "user_yes_rate": 0.6375, "user_yes_ci": [0.5281059097698362, 0.7342936627574055], "judge_yes": 0, "judge_yes_rate": 0.0, "judge_yes_ci": [0.0, 0.0458197362645751], "passes": false}},
+  "chosen": null,
+  "projection": {"basis_model": "haiku", "bits": 2200, "connected_rate": 0.926829268292683, "cap_keep": 0.65, "funny_rate": 0.4, "rows_per_bit": 0.2409756097560976, "projected_rows": 530.1463414634147, "bits_for_bar": 4980, "bar_rows": 1200},
+  "borderline": [],
+  "verdict": "no judge passes the bar: the filter is not used (a negative result)"
+}}
