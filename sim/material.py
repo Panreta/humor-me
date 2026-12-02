@@ -896,6 +896,8 @@ def main() -> None:
         res = cache.run_or_load(exp.name, lambda **q: run(exp=exp, force=a.force, **q), rerun=a.rerun or stale, **p)
     elif a.command == "review":
         directory = run_dir(exp=exp, **{"tonight_sha": pin.get("tonight_sha", "")})
+        if exp.gate and not score(exp=exp, tonight_sha=pin["tonight_sha"], tonight_rec=t_rec)["metric1"]["bar"]["passes"]:
+            raise SystemExit("Exp 47: the hardware bar (Bar 1) is not met, so the funniness pairs are not judged (a missed first bar cannot be rescued by them)")
         records = gather(directory, slots(seed=exp.slot_seed), exp, a_dir(N_SHOWS, BITS_PER_SHOW, exp))
         if records is None:
             raise SystemExit(f"run `python -m sim.material run{CLI_FLAG[exp.name]}` first")

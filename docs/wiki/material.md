@@ -1,7 +1,7 @@
 # Material: topics and character facts
 
 **Where it fits:** the writer's input, before the safety filter. Each bit gets one topic (and, in the first version, two facts about the robot), so the jokes have something to be about.
-**Used in:** `backend/app/material.py` and the `MATERIAL` setting, Exp 33 and Exp 34 in the [live decision notebook](../../notebooks/decisions-live.ipynb), decisions D-117 and D-118.
+**Used in:** `backend/app/material.py` and the `MATERIAL` setting, Exp 33, 34 and 47 in the [live decision notebook](../../notebooks/decisions-live.ipynb), decisions D-117, D-118 and D-134.
 **Everything the writer is told, and what is on today:** [What the joke writer is told](writer-context.md).
 
 ## The problem
@@ -28,6 +28,10 @@ A topic or fact counts as used only when its bit is actually played. A bit writt
 ## Topic only (D-118)
 
 Exp 33 left a question: did the facts make the bit stiff? `MATERIAL=topic` gives each bit a topic and no facts, with its own short instruction to the writer. `MATERIAL=1` still means topic plus two facts. Exp 34 tested the topic-only version against Exp 33's old bits, with the same bars. It is a second try at bars the first try missed, so a pass would have counted for less. Result: 17.5% of bits were still about hardware (bar 15%), so it failed the first bar and the funniness pairs were not judged. Robot-life topics got worse without facts (20% to 40%); everyday topics stayed near zero. Off is still the default.
+
+## Everyday topics on the bits with no headline (D-134, Exp 47)
+
+In a live show only bits 2 and 6 get a topic (tonight's headline). The other six get none, and the writer talks about its own hardware again. `MATERIAL=everyday` gives each of those six an everyday topic from the new list ([topics-v2](../../backend/app/material/topics-v2.yaml), never a robot-life one). The headline bits keep their headline and spend no topic. It is off for now. Exp 47 tests it with the writer S2: first the old way alone (if it is already under 15% hardware there is nothing to win), then both ways, then 20 blind pairs on the six topic bits. It also checks that S2 does not copy its training bits. Result: pending, you run it.
 
 ## What is not done yet
 

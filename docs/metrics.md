@@ -1292,3 +1292,30 @@ Does telling the writer what the show already used (gen-v6) plus playing the mos
 
 **Outcome: not adopted.** Both stay as per-show toggles, off. "I was built..." opened 35 of 80 bits without the changes and 37 of 80 with them: the trained writer keeps its habit whatever the request says. Chart: `reports/figures/decision-plot/exp43-repeats.png`.
 
+## Everyday topics on the bits with no headline (Exp 47, pending)
+
+Decision: [D-134](agent/decisions-detail.md#d-134). Raw: `reports/metrics/material_everyday.json` (not written yet). Code: `sim/material.py --exp 47`. Setup: writer S2 for both arms, one pinned tonight fetch, 5 shows of 8 bits (40 slots). Arm A is the live path (headline on bits 2 and 6, no topic elsewhere); arm E adds an everyday topic to the other six. No `audience.yaml` value is involved.
+
+**Answer: pending, you run it.** Step 1 writes arm A alone and stops if its hardware share is already 15% or less.
+
+| Check | Result | Bar |
+|---|---|---|
+| Step 1: bits about the robot's hardware, arm A (all 40) | pending | above 15%, else stop |
+| Bits about the robot's hardware, arm E (all 40) | pending | at most 15% |
+| Drop, bit by bit (paired, 40 slots) | pending | interval entirely below 0 |
+| Same split by slot type: news slots (2, 6) and topic slots | pending | beside the bar |
+| (a) Funnier, 20 blind pairs from the 30 topic slots | pending | at least 10 |
+| Opener repeats per show, A and E | pending | reported only |
+| Threads passing the safety rules, A and E | pending | reported only |
+| Headline bits that took an everyday topic | pending | reported only |
+| Copy check: bits sharing a word 8-gram with S2's training bits, A and E | pending | reported only |
+
+How to run it (4 workers at most, one thread per math library; the writer needs Ollama with `OLLAMA_NUM_PARALLEL=3` and `OLLAMA_CONTEXT_LENGTH=8192`, the judge `ANTHROPIC_API_KEY`):
+```
+set OPENBLAS_NUM_THREADS=1 & set OMP_NUM_THREADS=1 & set MKL_NUM_THREADS=1
+python -m sim.material run --exp 47 --arm A --env-file backend/.env
+python -m sim.material run --exp 47 --env-file backend/.env
+python -m sim.material review --exp 47
+python -m sim.material score --exp 47 --record
+```
+Add `--tonight-date YYYY-MM-DD` to each command to pin a fetch other than the latest in `data/tonight/`. Step 2 refuses with "no prize: stop" when step 1 found A at 15% or less; `--force` writes arm E anyway. `review` refuses when the hardware bar was not met: the pairs are only judged after it.
