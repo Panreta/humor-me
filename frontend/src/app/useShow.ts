@@ -11,7 +11,8 @@ export type ShowState = "idle" | "connecting" | "speaking" | "done" | "error";
 export type EndStatus = "finished" | "aborted";
 // ask: the prompt is up; saving: sent, waiting for the server; saved/skipped: done with this show.
 export type RatingState = "ask" | "saving" | "saved" | "skipped";
-export type ReactionWindow = { bit: number; joke: number };
+// joke is null for the whole-bit rating asked after a bit's last line (D-135).
+export type ReactionWindow = { bit: number; joke: number | null };
 
 export type ShowSetup = {
   venue: string;
@@ -165,9 +166,9 @@ export function useShow() {
             setLine(msg.text);
             setNotice("");
             setState("speaking");
-          } else if (msg.type === "reaction_window") {
+          } else if (msg.type === "reaction_window" || msg.type === "bit_window") {
             if (msg.state === "open") {
-              windowRef.current = { bit: msg.bit, joke: msg.joke };
+              windowRef.current = { bit: msg.bit, joke: msg.type === "bit_window" ? null : msg.joke };
               setReactionWindow(windowRef.current);
               setPressed(null);
             } else {
@@ -280,7 +281,13 @@ export function useShow() {
     const open = windowRef.current;
     const socket = socketRef.current;
     if (roomRef.current !== "live" || !open || socket?.readyState !== WebSocket.OPEN) return false;
-    socket.send(JSON.stringify({ type: "reaction", bit: open.bit, joke: open.joke, key }));
+    socket.send(
+      JSON.stringify(
+        open.joke === null
+          ? { type: "bit_label", bit: open.bit, key }
+          : { type: "reaction", bit: open.bit, joke: open.joke, key },
+      ),
+    );
     setPressed(key);
     return true;
   }, []);

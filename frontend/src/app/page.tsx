@@ -15,7 +15,7 @@ const AGES: [string, string][] = [["teens", "Teens"], ["young_adults", "Young ad
 
 const ROOMS: { value: Room; title: string; body: string }[] = [
   { value: "sim", title: "Practice", body: "A pretend audience laughs on its own. Nothing to press. Best for a first try." },
-  { value: "live", title: "Real audience", body: "People are watching. After each joke you press a key for how they reacted." },
+  { value: "live", title: "Real audience", body: "People are watching. After each joke you press a key for how they reacted, then once more for the whole bit." },
 ];
 
 const STATUS: Record<ShowState, string> = {
@@ -142,7 +142,9 @@ export default function Home() {
               : room === "sim"
                 ? "Practice show: the pretend audience reacts by itself. Just watch."
                 : canReact
-                  ? "Now! How did the room react? Press one key."
+                  ? reactionWindow?.joke === null
+                    ? "Rate the whole bit. How was it, start to finish? Press one key."
+                    : "Now! How did the room react? Press one key."
                   : "Listen. Wait for the joke to finish."}
           </p>
           <div className={styles.buttons}>
