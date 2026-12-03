@@ -1306,7 +1306,7 @@ Decision: [D-134](agent/decisions-detail.md#d-134). Raw: `reports/metrics/materi
 | Word-list cross-check, arm A | 7 of 40 (17.5%) | beside the bar |
 | Arm E, paired drop, funniness, repeats, safety, copy check | not run | needs a prize first |
 
-For scale: Exp 34's base writer put 88% of its no-topic bits on hardware. S2 trained with a topic on every bit (D-132), and that seems to have removed the habit. The word list over-counts, as in Exp 34. Limits: 40 bits, so the interval reaches past 15%; only S2 was tested, not B (the live default).
+For scale: in Exp 34 the writer of the time, bonsai-2:4b, put 88% of its no-topic bits on hardware. S2 is a different model (qwen3, trained with a topic on every bit, D-132), so the gap does not show what S2's training changed. The word list over-counts, as in Exp 34. Limits: 40 bits, so the interval reaches past 15%; only S2 was tested, not B (the live default).
 
 How to run it (4 workers at most, one thread per math library; the writer needs Ollama with `OLLAMA_NUM_PARALLEL=3` and `OLLAMA_CONTEXT_LENGTH=8192`, the judge `ANTHROPIC_API_KEY`):
 ```
