@@ -466,3 +466,10 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.writer {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.6;
+  text-align: center;
+}

@@ -29,7 +29,7 @@ const STATUS: Record<ShowState, string> = {
 export default function Home() {
   const {
     state, line, analyser, start, room, reactionWindow, pressed, flash, notice, endStatus, rating, rate, react,
-    paused, togglePause,
+    paused, togglePause, writer,
   } = useShow();
   const [setup, setSetup] = useState<ShowSetup>({
     venue: "bar",
@@ -128,6 +128,7 @@ export default function Home() {
           {state === "speaking" ? line : status}
         </p>
       )}
+      {writer && state === "speaking" && <p className={styles.writer}>Writer: {writer}</p>}
       {notice && (
         <p className={styles.notice} role="alert">
           {notice}

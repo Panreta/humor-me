@@ -233,7 +233,8 @@ def test_a_corrupt_session_log_fails_the_start_visibly(server):
 
 def test_the_mode_never_reaches_the_client(server):
     fields = {"line": {"type", "text"}, "reaction_window": {"type", "state", "bit", "joke"}, "bit_window": {"type", "state", "bit"},
-              "sim_reaction": {"type", "bit", "joke", "key"}, "show_end": {"type", "status", "ratable"}}
+              "sim_reaction": {"type", "bit", "joke", "key"}, "show_end": {"type", "status", "ratable"},
+              "writer": {"type", "model"}}
     with TestClient(main.app).websocket_connect("/ws") as ws:
         ws.send_json(start("sim"))
         seen = pump(ws)
@@ -465,6 +466,27 @@ def test_the_server_builds_the_cache_pool_from_the_environment_and_hands_it_to_t
         pump(ws)
     assert got["cache_info"].skip_heard is skip and got["cached"] == {}  # no live show logged, so nothing to drop either way
     assert got["cache_info"].heard_dropped == (0 if skip else None) and got["bridge_lines"] == ["a filler"]
+
+
+def test_the_server_tells_the_screen_which_writer_is_on_before_the_first_line(server, monkeypatch):
+    from app.bank import BankGenerator
+    from app.live import BankOnlySafety
+
+    class Client:
+        model = "humor-qwen3-B"
+
+    async def spy(*args, **kwargs):
+        pass
+
+    generator = BankGenerator()
+    generator.client = Client()
+    monkeypatch.setattr(main, "make_stack", lambda room, writer=None, prompt=None: (generator, BankOnlySafety(), None, []))
+    monkeypatch.setattr(main, "warm_up", lambda g: None)
+    monkeypatch.setattr(main, "run_show", spy)
+    with TestClient(main.app).websocket_connect("/ws") as ws:
+        ws.send_json(start("sim"))
+        seen = pump(ws)
+    assert {"type": "writer", "model": "humor-qwen3-B"} in seen
 
 
 def test_a_writer_that_cannot_load_stops_the_show_before_it_starts(server, monkeypatch):

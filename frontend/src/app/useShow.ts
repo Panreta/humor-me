@@ -39,6 +39,7 @@ export function useShow() {
   const [pressed, setPressed] = useState<ReactionKey | null>(null);
   const [flash, setFlash] = useState<ReactionKey | null>(null);
   const [notice, setNotice] = useState("");
+  const [writer, setWriter] = useState("");
   const [endStatus, setEndStatus] = useState<EndStatus | null>(null);
   const [rating, setRating] = useState<RatingState | null>(null);
   const [paused, setPaused] = useState(false);
@@ -102,6 +103,7 @@ export function useShow() {
       setAnalyser(node);
       setLine("");
       setNotice("");
+      setWriter("");
       setEndStatus(null);
       setRating(null);
       setFlash(null);
@@ -174,6 +176,8 @@ export function useShow() {
             } else {
               closeWindow();
             }
+          } else if (msg.type === "writer") {
+            setWriter(msg.model);
           } else if (msg.type === "sim_reaction") {
             setFlash(msg.key);
             if (flashTimer.current) clearTimeout(flashTimer.current);
@@ -305,6 +309,6 @@ export function useShow() {
 
   return {
     state, line, analyser, start, room, reactionWindow, pressed, flash, notice, endStatus, rating, rate, react,
-    paused, togglePause,
+    paused, togglePause, writer,
   };
 }

@@ -262,6 +262,9 @@ async def _show(ws: WebSocket, msg: dict, played: asyncio.Queue, live: types.Sim
         warm_s = await asyncio.to_thread(warm_up, generator)
         if warm_s is not None:
             log.info("writer %s loaded in %.1f s", generator.client.model, warm_s)
+        # The operator sees which model writes tonight's lines; a stack with no local model shows its generator id.
+        await ws.send_json({"type": "writer", "model": getattr(getattr(generator, "client", None), "model", None)
+                            or generator.generator_id})
         clock = live.clock = RealClock()
         show_log = live.log = SessionLog(sessions_dir)
         audio = await _open_recorder(ws, live, show_log) if msg["consent"] else None
