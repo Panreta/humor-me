@@ -1,0 +1,7 @@
+{"params": {"bits_per_show": 8, "digest_": "16e8e153", "judge_digest_": "cb5c1fd8", "n_shows": 5, "seed": "exp47", "tonight_date": "2026-11-30", "tonight_sha": "32122c50daad", "writer": "humor-qwen3-S2"}, "results": {
+  "stage": "arm_a",
+  "prize_gate": {"n": 40, "hardware": 2, "share": 0.05, "threshold": 0.15, "prize": false},
+  "regex_share_A": {"n": 40, "hardware": 7, "share": 0.175},
+  "verdict": "no prize: stop",
+  "judge_failures": 0
+}}

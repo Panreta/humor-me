@@ -1,0 +1,15 @@
+{"params": {"labels_digest": "f7a10279", "prompts_digest": "fabc120a", "sample_digest": "ae50afcd"}, "results": {
+  "n_threads": 120,
+  "n_prompts": 30,
+  "labelled": 120,
+  "sample_digest": "ae50afcd",
+  "skipped_no_clean": 3,
+  "writers": {"base": "qwen3:4b-instruct", "S2": "humor-qwen3-S2"},
+  "prompt_ids": ["gen-v4", "gen-v5"],
+  "side": {"base/gen-v4": {"bits": 60, "threads": 180, "safe_threads": 135, "clean_threads": 135}, "base/gen-v5": {"bits": 60, "threads": 179, "safe_threads": 145, "clean_threads": 145}, "S2/gen-v4": {"bits": 60, "threads": 179, "safe_threads": 152, "clean_threads": 152}, "S2/gen-v5": {"bits": 60, "threads": 180, "safe_threads": 164, "clean_threads": 164}},
+  "cells": {"base/gen-v4": {"one_bit": 20, "n": 30, "share": 0.6666666666666666, "ci95": [0.48779725813830266, 0.807697044731538]}, "base/gen-v5": {"one_bit": 21, "n": 30, "share": 0.7, "ci95": [0.5212387898833981, 0.8333543735604105]}, "S2/gen-v4": {"one_bit": 18, "n": 30, "share": 0.6, "ci95": [0.42320052498273836, 0.7540960567391659]}, "S2/gen-v5": {"one_bit": 18, "n": 30, "share": 0.6, "ci95": [0.42320052498273836, 0.7540960567391659]}},
+  "by_half": {"topic": {"base/gen-v4": 10, "base/gen-v5": 10, "S2/gen-v4": 9, "S2/gen-v5": 11}, "headline": {"base/gen-v4": 10, "base/gen-v5": 11, "S2/gen-v4": 9, "S2/gen-v5": 7}},
+  "contrasts": {"prompt_on_base": {"diff": 0.03333333333333333, "ci95": [-0.16666666666666666, 0.23333333333333334], "above_zero": false, "below_zero": false, "discordant": 9}, "sft_on_v4": {"diff": -0.06666666666666667, "ci95": [-0.3, 0.16666666666666666], "above_zero": false, "below_zero": false, "discordant": 12}, "prompt_on_S2": {"diff": 0.0, "ci95": [-0.2, 0.2], "above_zero": false, "below_zero": false, "discordant": 10}, "sft_on_v5": {"diff": -0.1, "ci95": [-0.36666666666666664, 0.13333333333333333], "above_zero": false, "below_zero": false, "discordant": 15}},
+  "verdict": {"prompt": "no prompt effect shown on base qwen3", "sft": "no SFT effect shown under gen-v4"},
+  "status": "done"
+}}
