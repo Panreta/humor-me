@@ -136,3 +136,4 @@ What we decided and why, one line each. Click an ID for the full record (options
 
 New decision: add its full entry to the detailed log with the next ID, then a row here in the same PR.
 A test fails if the two files' IDs don't match.
+| [D-138](agent/decisions-detail.md#d-138) | Dec 4 | The audience should hear the jokes, not read them, but a professor wants synced-lyrics lines to debug. Lines are hidden by default; a debug toggle shows them, with filler and bank lines in another colour. |
