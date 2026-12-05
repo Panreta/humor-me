@@ -36,7 +36,10 @@ def test_make_freezes_the_plan_and_the_form_has_no_name_field(tmp_path, monkeypa
     d = wv.make(tmp_path, prompts, out=lambda *_: None)
     key = json.loads((d / "key.json").read_text(encoding="utf-8"))
     assert key["bar"] == 0.60 and key["min_votes"] == 60 and len(key["pairs"]) == 12 and "bit1" not in key["pairs"][0]
-    gs = (d / "make_form.gs").read_text(encoding="utf-8")
+    assert not (d / "make_form.gs").exists()
+    pairs = wv.from_key(tmp_path, prompts, key)
+    assert [p["bit1"] for p in pairs] == [p["bit1"] for p in wv.plan(tmp_path, prompts)]
+    gs = wv.form_script(pairs)
     assert "Your name" not in gs and "Both equal" in gs and "setCollectEmail(false)" in gs
     with pytest.raises(SystemExit):
         wv.make(tmp_path, prompts, out=lambda *_: None)

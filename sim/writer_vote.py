@@ -6,7 +6,8 @@ The bar is fixed before the first vote (D-142): S2e1D2 replaces B as the default
 are not ties. Fewer than MIN_VOTES decided votes: no verdict, B stays.
 
 Usage (laptop):
-    python -m sim.writer_vote make     # -> data/dpo-s2/eval/_vote/B-S2e1D2/{key.json, make_form.gs}; refuses to redo a made plan
+    python -m sim.writer_vote make     # -> data/dpo-s2/eval/_vote/B-S2e1D2/key.json; refuses to redo a made plan
+    python -m sim.writer_vote form     # prints the Apps Script that builds the form from the frozen plan (paste it yourself)
     python -m sim.writer_vote score --csv <responses.csv> [--record]   # -> reports/metrics/writer_vote.json (counts only)
 """
 import argparse
@@ -60,6 +61,13 @@ def plan(root: pathlib.Path, prompts: list[dict], n: int = N_PAIRS, seed: str = 
     return out
 
 
+def from_key(root: pathlib.Path, prompts: list[dict], key: dict) -> list[dict]:
+    """The frozen plan's pairs with their bits, read back from the writers' files."""
+    by_id = {p["id"]: p for p in prompts}
+    return [{**k, "bit1": se.first_thread(se.bit_of(root, WRITERS[k["side1"]], by_id[k["id"]])),
+             "bit2": se.first_thread(se.bit_of(root, WRITERS[k["side2"]], by_id[k["id"]]))} for k in key["pairs"]]
+
+
 def numbered(lines: list[str]) -> str:
     return "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
 
@@ -107,8 +115,7 @@ def make(root: pathlib.Path, prompts: list[dict], out=print) -> pathlib.Path:
     key = {"seed": SEED, "bar": BAR, "min_votes": MIN_VOTES, "prompts_sha8": se.eval_sha(prompts),
            "pairs": [{k: p[k] for k in ("pair", "id", "side1", "side2")} for p in pairs]}
     key_path.write_text(json.dumps(key, indent=1), encoding="utf-8")
-    (d / "make_form.gs").write_text(form_script(pairs), encoding="utf-8")
-    out(f"{len(pairs)} pairs; S2e1D2 is Bit 1 in {sum(p['side1'] == CHALLENGER for p in pairs)}. Wrote {key_path} and {d / 'make_form.gs'}")
+    out(f"{len(pairs)} pairs; S2e1D2 is Bit 1 in {sum(p['side1'] == CHALLENGER for p in pairs)}. Wrote {key_path}")
     return d
 
 
@@ -188,7 +195,7 @@ def table(r: dict) -> str:
 
 def main(argv=None, root: pathlib.Path | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m sim.writer_vote", description=__doc__.split("\n")[0])
-    ap.add_argument("sub", choices=("make", "score", "power"))
+    ap.add_argument("sub", choices=("make", "form", "score", "power"))
     ap.add_argument("--csv")
     ap.add_argument("--record", action="store_true")
     a = ap.parse_args(argv)
@@ -199,6 +206,9 @@ def main(argv=None, root: pathlib.Path | None = None) -> None:
         return
     if a.sub == "make":
         make(root, se.pool_eval(root))
+        return
+    if a.sub == "form":
+        print(form_script(from_key(root, se.pool_eval(root), json.loads((vote_dir(root) / "key.json").read_text(encoding="utf-8")))))
         return
     if not a.csv:
         raise SystemExit("score needs --csv (the form's responses, downloaded as CSV)")
