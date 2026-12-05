@@ -178,9 +178,9 @@
 
 .chip,
 .chipOn {
-  padding: 8px;
+  padding: 8px 14px;
   border: 2px solid var(--border-dim);
-  border-radius: 50%;
+  border-radius: 999px;
   cursor: pointer;
   font-size: 0.9rem;
 }
