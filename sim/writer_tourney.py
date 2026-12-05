@@ -24,6 +24,7 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import math
 import pathlib
 import sys
 
@@ -210,6 +211,82 @@ def _mean(x: list[int]) -> float | None:
     return round(sum(x) / len(x), 2) if x else None
 
 
+# --- length-adjusted win rates (Exp 49 follow-up, 2026-12-05) -------------------------------------------------------------
+
+NEAR = 1.2  # "about the same length": the longer thread has at most 20% more words
+N_BOOT_LEN = 2000
+
+
+def length_rows(built: dict[str, dict], directory: pathlib.Path) -> list[tuple[str, int, float]]:
+    """(opponent, S2e1 won, log2 of S2e1's words over the opponent's) per consistent pair."""
+    out = []
+    for o, b in built.items():
+        for pair in b["pairs"]:
+            pick = consistent_pick(directory, pair)
+            if pick is not None:
+                out.append((o, int(pick == 0), math.log2(max(words(pair["mine"]), 1) / max(words(pair["theirs"]), 1))))
+    return out
+
+
+def fit_logit(X, y, ridge: float = 1e-3):
+    """Logistic regression by Newton steps. The small ridge keeps an opponent that S2e1 never beat finite."""
+    import numpy as np
+    w = np.zeros(X.shape[1])
+    for _ in range(50):
+        p = 1 / (1 + np.exp(-X @ w))
+        g = X.T @ (y - p) - ridge * w
+        h = (X * (p * (1 - p))[:, None]).T @ X + ridge * np.eye(len(w))
+        step = np.linalg.solve(h, g)
+        w += step
+        if np.abs(step).max() < 1e-8:
+            break
+    return w
+
+
+def length_adjusted(rows: list[tuple[str, int, float]], n_boot: int = N_BOOT_LEN, seed: int = 49) -> dict:
+    """One length slope shared by every opponent (length bias is the judge's, not a writer's), one intercept per opponent.
+    The adjusted win rate is S2e1's chance at equal length, sigmoid(intercept). Intervals resample pairs within each opponent.
+    Also a model-free check: the plain win rate over pairs within NEAR of each other's length."""
+    import numpy as np
+    labels = list(dict.fromkeys(o for o, _, _ in rows))
+    idx = {o: [i for i, r in enumerate(rows) if r[0] == o] for o in labels}
+
+    def design(sel):
+        X = np.zeros((len(sel), len(labels) + 1))
+        for k, i in enumerate(sel):
+            X[k, labels.index(rows[i][0])] = 1
+            X[k, -1] = rows[i][2]
+        return X, np.array([rows[i][1] for i in sel], float)
+
+    def fit(sel):
+        return fit_logit(*design(sel))
+
+    w = fit(list(range(len(rows))))
+    rng = np.random.default_rng(seed)
+    boots = np.array([fit([i for o in labels for i in rng.choice(idx[o], len(idx[o]))]) for _ in range(n_boot)])
+    sig = lambda z: 1 / (1 + np.exp(-z))
+    near = math.log2(NEAR)
+    per = {}
+    for j, o in enumerate(labels):
+        mine = [rows[i] for i in idx[o]]
+        close = [r for r in mine if abs(r[2]) <= near]
+        k = sum(r[1] for r in close)
+        per[o] = {"pairs": len(mine), "raw_win_rate": round(sum(r[1] for r in mine) / len(mine), 4),
+                  "adjusted_win_rate": round(float(sig(w[j])), 4),
+                  "adjusted_ci95": [round(float(x), 4) for x in np.percentile(sig(boots[:, j]), [2.5, 97.5])],
+                  "focus_longer_pairs": sum(r[2] > 0 for r in mine),
+                  "near_equal_pairs": len(close), "near_equal_wins": k,
+                  "near_equal_win_rate": round(k / len(close), 4) if close else None,
+                  "near_equal_ci95": [round(x, 4) for x in wilson(k, len(close), Z95)] if close else None}
+    b = boots[:, -1]
+    return {"model": "logit(S2e1 wins) = opponent intercept + slope * log2(S2e1 words / opponent words)",
+            "slope_per_doubling": round(float(w[-1]), 4), "slope_ci95": [round(float(x), 4) for x in np.percentile(b, [2.5, 97.5])],
+            "odds_ratio_per_doubling": round(float(np.exp(w[-1])), 3), "n_pairs": len(rows), "n_boot": n_boot, "seed": seed,
+            "near_equal_ratio": NEAR, "opponents": per,
+            "caveat": ("Equal length is an extrapolation where S2e1 is rarely the longer thread (see focus_longer_pairs). "
+                       "Adjusting assumes extra length is the judge's bias; if longer bits are funnier, it removes real quality too.")}
+
+
 def compute(root: pathlib.Path, prompts: list[dict], which: str, system: str, opponents=OPPONENTS) -> dict:
     """The record: numbers only. Judge answers are read from the cache (no call)."""
     built = active(root, prompts, opponents)
@@ -221,7 +298,8 @@ def compute(root: pathlib.Path, prompts: list[dict], which: str, system: str, op
             "status": "done" if present and not left else "incomplete" if present else "pending", "calls_left": left,
             "circular": CIRCULAR[which], "circular_note": CIRCULAR_NOTE if CIRCULAR[which] else None,
             "opponents": present, "absent": sorted(o for o, r in rows.items() if not r["bits"]),
-            "ranking": "pairwise rates only; " + NO_FIT, "caveats": list(CAVEATS), "gates_anything": False}
+            "ranking": "pairwise rates only; " + NO_FIT, "caveats": list(CAVEATS), "gates_anything": False,
+            "length_adjusted": length_adjusted(length_rows({o: built[o] for o in present}, directory)) if present and not left else None}
 
 
 def params(root: pathlib.Path, prompts: list[dict], which: str, system: str, opponents=OPPONENTS) -> dict:
@@ -263,6 +341,17 @@ def table(res: dict) -> str:
     if res["absent"]:
         rows.append(f"\nNo bits yet, not in the table: {', '.join(res['absent'])}.")
     rows += ["", res["ranking"] + ".", *[f"- {c}" for c in res["caveats"]], f"Status: {res['status']} ({res['calls_left']} calls left)."]
+    la = res.get("length_adjusted")
+    if la:
+        rows += ["", f"Length-adjusted ({la['model']}; each doubling of S2e1's length multiplies its odds by {la['odds_ratio_per_doubling']}, "
+                 f"slope {la['slope_per_doubling']} ({la['slope_ci95'][0]} to {la['slope_ci95'][1]})):", "",
+                 f"| Opponent | Raw win rate | At equal length (95% bootstrap) | Pairs where {res['focus']} is longer | Near-equal pairs (within {la['near_equal_ratio']}x): wins / pairs |",
+                 "|---|---|---|---|---|"]
+        for lb, r in la["opponents"].items():
+            ci = r["adjusted_ci95"]
+            rows.append(f"| {lb} | {pct(r['raw_win_rate'])} | {pct(r['adjusted_win_rate'])} ({ci[0]:.0%} to {ci[1]:.0%}) | {r['focus_longer_pairs']} of {r['pairs']} | "
+                        f"{r['near_equal_wins']} / {r['near_equal_pairs']}" + (f" ({pct(r['near_equal_win_rate'])})" if r["near_equal_pairs"] else "") + " |")
+        rows.append(la["caveat"])
     return "\n".join(rows)
 
 

@@ -1,6 +1,7 @@
 """Exp 49 (D-139): the Claude-judge star tournament around S2e1, and the informal blind vote B against S2e1. Synthetic bits in temp folders and a
 fake judge client: no model, no network, nothing under data/ is touched."""
 import json
+import math
 import pathlib
 import re
 import sys
@@ -380,3 +381,24 @@ def test_the_pair_cli_plans_votes_and_scores_without_touching_the_old_vote(root,
     assert "10 of 10 answered" in out and "Reported only" in out and not se.vote_path(root).exists()
     with pytest.raises(SystemExit, match="go together"):
         se.main(["score", "--a", "B"], root=root)
+
+
+def test_length_adjustment_removes_a_pure_length_effect_and_keeps_a_pure_quality_one():
+    import random
+    rng = random.Random(0)
+    # The judge only rewards length: S2e1 is shorter against "L" and loses for that reason alone.
+    rows = []
+    for _ in range(400):
+        x = rng.uniform(-1.5, 0.5)
+        rows.append(("L", int(rng.random() < 1 / (1 + math.exp(-2 * x))), x))
+    # Equal lengths against "Q", and S2e1 truly wins 25%.
+    rows += [("Q", int(i % 4 == 0), 0.0) for i in range(400)]
+    la = wt.length_adjusted(rows, n_boot=50)
+    assert la["opponents"]["L"]["raw_win_rate"] < 0.4 and abs(la["opponents"]["L"]["adjusted_win_rate"] - 0.5) < 0.08
+    assert abs(la["opponents"]["Q"]["adjusted_win_rate"] - 0.25) < 0.01 and la["slope_per_doubling"] > 1
+
+
+def test_length_adjustment_stays_finite_when_s2e1_never_wins():
+    rows = [("Z", 0, -1.0)] * 20 + [("A", i % 2, 0.5 - (i % 3) / 2) for i in range(30)]
+    r = wt.length_adjusted(rows, n_boot=20)["opponents"]["Z"]
+    assert 0 <= r["adjusted_win_rate"] < 0.1 and r["near_equal_pairs"] == 0 and r["near_equal_win_rate"] is None
