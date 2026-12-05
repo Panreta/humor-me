@@ -1292,28 +1292,30 @@ Does telling the writer what the show already used (gen-v6) plus playing the mos
 
 **Outcome: not adopted.** Both stay as per-show toggles, off. "I was built..." opened 35 of 80 bits without the changes and 37 of 80 with them: the trained writer keeps its habit whatever the request says. Chart: `reports/figures/decision-plot/exp43-repeats.png`.
 
-## Everyday topics on the bits with no headline (Exp 47, stopped at step 1)
+## Everyday topics on the bits with no headline (Exp 47)
 
-Decision: [D-134](agent/decisions-detail.md#d-134). Raw: `reports/metrics/material_everyday.json`. Code: `sim/material.py --exp 47`. Setup: writer S2 for both arms, tonight fetch 2026-11-30 pinned, 5 shows of 8 bits (40 slots). Arm A is the live path (headline on bits 2 and 6, no topic elsewhere); arm E would add an everyday topic to the other six. No `audience.yaml` value is involved.
+Decision: [D-134](agent/decisions-detail.md#d-134). Raw: `reports/metrics/material_everyday.json` (S2), `material_everyday_B.json`, `material_everyday_S.json`, `material_everyday_B_vs_S2.json`. Code: `sim/material.py --exp 47`. Setup: tonight fetch 2026-11-30 pinned, 5 shows of 8 bits (40 slots). Arm A is the live path (headline on bits 2 and 6, no topic elsewhere); arm E adds an everyday topic to the other six. Each writer (B, S, S2) ran the same slots. No `audience.yaml` value is involved.
 
-**Answer: no prize, so the switch stays off.** Without a topic, S2 already keeps off its hardware, so arm E was not written, as the rule fixed before the run says.
+**Answer: adopt everyday topics for B; keep them off for S; S2 does not replace B.** The switch is not yet on by default.
 
-| Check | Result | Bar |
-|---|---|---|
-| Step 1: bits about the robot's hardware, arm A (all 40) | **2 of 40 (5%)**, 95% interval 1% to 17% | above 15%, else stop: **stop** |
-| Same, no-topic bits only | 2 of 30 (7%) | beside the bar |
-| Same, headline bits (2 and 6) | 0 of 10 | beside the bar |
-| Word-list cross-check, arm A | 7 of 40 (17.5%) | beside the bar |
-| Arm E, paired drop, funniness, repeats, safety, copy check | not run | needs a prize first |
+| Writer | Arm A on hardware (gate, above 15% to go on) | Arm E on hardware | Paired E - A (95% CI) | Funnier: E / A / ties (bar 10) | Verdict |
+|---|---|---|---|---|---|
+| B (live default) | 17 of 36 (47%) | 2 of 40 (5%) | -0.417 (-0.583 to -0.222) | 10 / 3 / 7, met | **adopt** |
+| S | 9 of 40 (22.5%) | 1 of 40 (2.5%) | -0.200 (-0.350 to -0.050) | 8 / 3 / 9, missed | keep off |
+| S2 | 2 of 40 (5%), no prize | 1 of 40 (2.5%, forced run) | -0.025 (-0.100 to +0.050), not met | not judged | keep off |
 
-For scale: in Exp 34 the writer of the time, bonsai-2:4b, put 88% of its no-topic bits on hardware. S2 is a different model (qwen3, trained with a topic on every bit, D-132), so the gap does not show what S2's training changed. The word list over-counts, as in Exp 34. Limits: 40 bits, so the interval reaches past 15%; only S2 was tested, not B (the live default).
+Word-list cross-check (A to E): B 58% to 35%, S 22.5% to 25%, S2 17.5% to 27.5%. It over-counts, and for S it does not drop, so S's drop rests on the Haiku judge alone. B lost 4 bits that did not write (counted as missing); with all 4 clean, A would still be 42%.
+
+**B against S2, both with everyday topics (20 blind pairs, topic slots only):** S2 4, B 9, ties 7; S2 needed 10, so it does not replace B. Among the 13 decided pairs, 9 to 4 gives a two-sided sign-test p of 0.27: not evidence that B is better, only that S2 did not clear the bar.
+
+**Reading.** Arm A won only 3 of 20 pairs for both B and S, so an everyday topic rarely makes a bit worse. Treat the result as "not worse" more than "funnier": 10 wins of 20 with 7 ties is a thin pass. A follow-up, S2e1 against B, was considered and dropped on 2026-12-04 with all further votes (D-139).
 
 How to run it (4 workers at most, one thread per math library; the writer needs Ollama with `OLLAMA_NUM_PARALLEL=3` and `OLLAMA_CONTEXT_LENGTH=8192`, the judge `ANTHROPIC_API_KEY`):
 ```
-set OPENBLAS_NUM_THREADS=1 & set OMP_NUM_THREADS=1 & set MKL_NUM_THREADS=1
-python -m sim.material run --exp 47 --arm A --env-file backend/.env
+python -m sim.material run --exp 47 --arm A --env-file backend/.env      # step 1, add --writer B or S for those
 python -m sim.material run --exp 47 --env-file backend/.env
 python -m sim.material review --exp 47
 python -m sim.material score --exp 47 --record
+python -m sim.material versus --exp 47                                  # B against S2, then --record
 ```
-The fetch is pinned by step 1 (the latest in `data/tonight/`, or `--tonight-date YYYY-MM-DD`); later steps reuse the date in the record, so a newer fetch does not move it. They refuse if that file is gone or changed. Step 2 refuses with "no prize: stop" when step 1 found A at 15% or less; `--force` writes arm E anyway. `review` refuses when the hardware bar was not met: the pairs are only judged after it.
+The fetch is pinned by step 1; later steps reuse the date in the record and refuse if that file is gone or changed. Step 2 refuses with "no prize: stop" when arm A is at 15% or less (`--force` overrides). `review` refuses when the hardware bar was not met.
