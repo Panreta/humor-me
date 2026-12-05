@@ -41,6 +41,7 @@ The guess changes *when* a bit is written, not what the writer is told.
 | Tonight (on) | how to use tonight's background | the market line and the typed line, every bit; a headline as the topic on bits 2 and 6 |
 | Public figures (on when approved) | the approved names, and how they may be joked about | — |
 | Material (off) | "build the bit on the topic; don't make it about the robot's hardware" | a topic (bits 1, 4 and 7 from the robot's life, the rest everyday) and two robot facts |
+| Everyday topics (off, D-134) | the topic-only sentence | an everyday topic on every bit that takes no headline (Exp 47 tests it) |
 | Topic only (off) | the same, without facts | a topic |
 
 **Never in the request:** what the audience says, the laugh signal, the text of earlier jokes (only their premises), images or faces.

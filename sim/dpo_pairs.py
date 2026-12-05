@@ -66,6 +66,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 from app import generate, llm, safety  # noqa: E402
+from app import material as material_mod  # noqa: E402
 from app import tonight as app_tonight  # noqa: E402
 from sim import cache  # noqa: E402
 from sim import compare_generators as cg  # noqa: E402
@@ -361,8 +362,19 @@ def sizes(pool: dict) -> dict:
 
 # --- writing -------------------------------------------------------------------------------------------------------------
 
+class HeadlineContext(app_tonight.TonightContext):
+    """D-132: a context whose gist is the topic of every bit, not only bits 2 and 6, for the writer-S2 training pool."""
+
+    def draw(self, bit: int) -> str | None:
+        return next((g for g in self.gists if g not in self._spent), None)
+
+
 def tonight_for(prompt: dict, days: dict[str, dict]):
-    """The show's context for a tonight prompt (its gist first, so `draw` gives it on a headline bit), None for plain."""
+    """The show's context for a tonight prompt (its gist first, so `draw` gives it on a headline bit), None for plain.
+    A `headline` prompt (D-132) has exactly one gist, its own, and takes it as the topic whatever its bit number."""
+    if prompt["half"] == "headline":
+        day = days[prompt["day"]]
+        return HeadlineContext(day["facts"], day["market"], [prompt["gist"]], allowed_names=day["names"], allowed_people=day["people"])
     if prompt["half"] != "tonight":
         return None
     day = days[prompt["day"]]
@@ -370,10 +382,14 @@ def tonight_for(prompt: dict, days: dict[str, dict]):
     return app_tonight.TonightContext(day["facts"], day["market"], gists, allowed_names=day["names"], allowed_people=day["people"])
 
 
-def new_generator(client, prompt: dict, days: dict[str, dict]):
-    """The generator a show would hold when it reaches this bit: live prompt, material off, premises told, and for the tonight
-    half the day's context."""
-    gen = generate.ThreadGenerator(client, prompt_id=generate.PROMPT_ID, told=prompt["told"])
+def new_generator(client, prompt: dict, days: dict[str, dict], prompt_id: str | None = None):
+    """The generator a show would hold when it reaches this bit: live prompt (or `prompt_id`, Exp 48), material off, premises
+    told, and for the tonight half the day's context."""
+    material = None
+    if prompt.get("topic"):  # D-132: the topic variant of material (D-118) with this prompt's topic as the only one to draw
+        material = material_mod.ShowMaterial(seed=0, facts=[], topics=[(prompt["topic"], bool(prompt.get("adult")), "everyday")],
+                                             variant=material_mod.TOPIC)
+    gen = generate.ThreadGenerator(client, prompt_id=prompt_id or generate.PROMPT_ID, told=prompt["told"], material=material)
     if (t := tonight_for(prompt, days)) is not None:
         gen.set_tonight(t)
     return gen
@@ -415,6 +431,26 @@ class Capture:
         return getattr(self._client, name)
 
 
+class HintClient:
+    """D-132: adds an `opening_style` field to the user message each call sends, and nothing else. The generator still builds and
+    stores the plain request (the live prompt), so a training row's prompt never contains the hint (context distillation)."""
+
+    def __init__(self, client, hint: str):
+        self._client, self.hint = client, hint
+
+    def chat(self, system, user, *args, **kwargs):
+        fields = json.loads(user)
+        fields["opening_style"] = self.hint
+        return self._client.chat(system, json.dumps(fields), *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
+
+
+def hinted(client, prompt: dict):
+    return HintClient(client, prompt["hint"]) if prompt.get("hint") else client
+
+
 def attach_raw(threads: list[dict], replies: list[str]) -> None:
     """Gives each thread a reply that parses to it, each reply used once: two threads that parse equal get the two replies,
     not one twice. A reply that does not parse (a bad shape whose re-ask also failed) matches no thread; a thread with no
@@ -445,15 +481,15 @@ def check_threads(threads: list[dict], live_safety, age: str) -> bool:
     return infra
 
 
-def write_bit(client, live_safety, prompt: dict, days: dict[str, dict]) -> dict:
+def write_bit(client, live_safety, prompt: dict, days: dict[str, dict], prompt_id: str | None = None) -> dict:
     cap = Capture(client)
-    gen = new_generator(cap, prompt, days)
+    gen = new_generator(hinted(cap, prompt), prompt, days, prompt_id)
     set_allow(live_safety, prompt, days)
     bad0 = client.bad_replies
     start = time.perf_counter()
     rec = {"id": prompt["id"], "split": prompt["split"], "half": prompt["half"], "mode": prompt["mode"], "bit": prompt["bit"],
            "context": prompt["context"], "told": prompt["told"], "day": prompt["day"], "gist": prompt["gist"],
-           "generator_id": gen.generator_id, "writer": client.model, "request": None, "threads": [], "lost": [], "failure": None}
+           "topic": prompt.get("topic"), "hint": prompt.get("hint"), "hint_i": prompt.get("hint_i"), "generator_id": gen.generator_id, "writer": client.model, "request": None, "threads": [], "lost": [], "failure": None}
     try:
         gen.generate(prompt["mode"], prompt["bit"], 0, prompt["context"])
     except Exception as e:  # noqa: BLE001 - a bit with no thread is a result, not a crash
@@ -492,7 +528,7 @@ def done(rec: dict | None) -> bool:
 def same_prompt(rec: dict | None, p: dict, writer: str | None = None) -> bool:
     """The record was written for this prompt, not for another pool's prompt with the same id (a rebuild while a writer ran),
     and by `writer` when one is given (a record from before D-123 has no writer: it is the first one's, bonsai's)."""
-    return (rec is not None and all(rec.get(k) == p[k] for k in PROMPT_FIELDS)
+    return (rec is not None and all(rec.get(k) == p[k] for k in PROMPT_FIELDS) and rec.get("topic") == p.get("topic")
             and (writer is None or rec.get("writer", llm.OLLAMA_MODEL) == writer))
 
 
@@ -547,7 +583,7 @@ def topup_bit(client, live_safety, rec: dict, prompt: dict, days: dict[str, dict
     back (the originals stay, in front) and returns the new record; None when no thread came back or the safety layer
     failed (nothing is stored, so a rerun tries again). Raises if the request is not the stored one."""
     cap = Capture(client)
-    gen = new_generator(cap, prompt, days)
+    gen = new_generator(hinted(cap, prompt), prompt, days)
     set_allow(live_safety, prompt, days)
     start = time.perf_counter()
     try:
