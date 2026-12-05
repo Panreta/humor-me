@@ -49,6 +49,7 @@ COLUMN = "Pair {n}: which is funnier?"
 
 FORMS = ROOT / "local" / "forms"  # the form and its key stay local, not in the repo (the user, 2026-12-05)
 KEY_NAME = "writer-vote-B-S2e1D2-key.json"
+SKIP_NAME = "writer-vote-skip-names.txt"  # names whose entries don't count (the user's own: not blind, D-142)
 
 
 # --- the plan ------------------------------------------------------------------------------------------------------------
@@ -116,7 +117,7 @@ def name_key(row: dict) -> str:
     """The optional name, normalised (case, spaces), or "" when blank or the column is missing. Any column with "name" in
     its header counts, so the editor's exact wording doesn't matter."""
     col = next((c for c in row if c and "name" in c.lower() and not c.startswith("Pair ")), None)
-    return " ".join((row.get(col) or "").split()).casefold() if col else ""
+    return norm(row.get(col) or "") if col else ""
 
 
 def stamp(row: dict) -> datetime.datetime | None:
@@ -126,16 +127,31 @@ def stamp(row: dict) -> datetime.datetime | None:
         return None
 
 
-def responses(csv_paths, n_pairs: int) -> tuple[list[dict[int, str]], int]:
-    """One dict per person (pair -> choice) and how many repeat entries were dropped. A name seen before, in either
-    version's sheet, keeps only its earliest entry (D-142); blank names are never merged. Blank answers are left out.
-    Names stay in the sheets: nothing here returns them."""
+def norm(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
+def skip_names(path: pathlib.Path) -> set[str]:
+    """Names left out of the count, one per line (# comments allowed). Kept local: names never enter the repo."""
+    if not path.exists():
+        return set()
+    return {norm(x.split("#")[0]) for x in path.read_text(encoding="utf-8").splitlines() if norm(x.split("#")[0])}
+
+
+def responses(csv_paths, n_pairs: int, skip: set[str] = frozenset()) -> tuple[list[dict[int, str]], int, int]:
+    """One dict per person (pair -> choice), how many repeat entries were dropped and how many entries were skipped by
+    name. A name seen before, in either version's sheet, keeps only its earliest entry (D-142); blank names are never
+    merged. Entries whose name is in `skip` are left out (the user's own vote: not blind, D-142). Blank answers are left
+    out. Names stay in the sheets: nothing here returns them."""
     rows = []
     for path in [csv_paths] if isinstance(csv_paths, (str, pathlib.Path)) else csv_paths:
         with open(path, newline="", encoding="utf-8-sig") as f:
             rows += list(csv.DictReader(f))
     if all(stamp(r) for r in rows):
         rows.sort(key=stamp)  # stable: file order breaks ties
+    skip = {norm(x) for x in skip}
+    skipped = sum(name_key(r) in skip for r in rows if name_key(r))
+    rows = [r for r in rows if not (name_key(r) and name_key(r) in skip)]
     seen, kept = set(), []
     for r in rows:
         k = name_key(r)
@@ -144,11 +160,11 @@ def responses(csv_paths, n_pairs: int) -> tuple[list[dict[int, str]], int]:
         seen.add(k) if k else None
         kept.append(r)
     answers = [{n: r[COLUMN.format(n=n)].strip() for n in range(1, n_pairs + 1) if (r.get(COLUMN.format(n=n)) or "").strip()} for r in kept]
-    return answers, len(rows) - len(kept)
+    return answers, len(rows) - len(kept), skipped
 
 
-def read_answers(csv_paths, n_pairs: int) -> list[dict[int, str]]:
-    return responses(csv_paths, n_pairs)[0]
+def read_answers(csv_paths, n_pairs: int, skip: set[str] = frozenset()) -> list[dict[int, str]]:
+    return responses(csv_paths, n_pairs, skip)[0]
 
 
 def p_meets_bar(p: float, n: int, bar: float = BAR) -> float:
@@ -157,9 +173,9 @@ def p_meets_bar(p: float, n: int, bar: float = BAR) -> float:
     return sum(math.comb(n, k) * p ** k * (1 - p) ** (n - k) for k in range(k0, n + 1))
 
 
-def score(csv_paths, key: dict) -> dict:
+def score(csv_paths, key: dict, skip: set[str] = frozenset()) -> dict:
     pairs = {p["pair"]: p for p in key["pairs"]}
-    raters, dropped = responses(csv_paths, len(pairs))
+    raters, dropped, skipped = responses(csv_paths, len(pairs), skip)
     wins = losses = ties = 0
     per_rater = []
     for ans in raters:
@@ -186,7 +202,7 @@ def score(csv_paths, key: dict) -> dict:
             "S2e1D2_share": round(share, 4) if share is not None else None, "ci95": [round(x, 4) for x in wilson(wins, n)] if n else None,
             "bar": key["bar"], "min_votes": key["min_votes"], "verdict": verdict,
             "raters_leaning": {"S2e1D2": raters_lean[0], "B": raters_lean[1], "even": len(per_rater) - sum(raters_lean)},
-            "per_rater": per_rater, "pairs": len(pairs), "repeats_dropped": dropped,
+            "per_rater": per_rater, "pairs": len(pairs), "repeats_dropped": dropped, "skipped_by_name": skipped,
             "note": "Votes from one person are alike, so the interval treats them as independent and is too narrow; read raters_leaning beside it."}
 
 
@@ -195,7 +211,7 @@ def digest(x) -> str:
 
 
 def run(key_digest: str = "", answers_digest: str = "") -> dict:
-    return score(SOURCE["csv"], SOURCE["key"])
+    return score(SOURCE["csv"], SOURCE["key"], SOURCE["skip"])
 
 
 SOURCE: dict = {}  # set by the CLI: a path is not a param, it changes with the machine
@@ -210,7 +226,7 @@ def table(r: dict) -> str:
     ci = "n/a" if not r["ci95"] else f"{r['ci95'][0]:.0%} to {r['ci95'][1]:.0%}"
     share = "n/a" if r["S2e1D2_share"] is None else f"{r['S2e1D2_share']:.0%}"
     lean = r["raters_leaning"]
-    return (f"{r['raters']} people ({r.get('repeats_dropped', 0)} repeat entries dropped), {r['votes']} votes: S2e1D2 {r['S2e1D2_wins']}, B {r['B_wins']}, equal {r['equal']}.\n"
+    return (f"{r['raters']} people ({r.get('repeats_dropped', 0)} repeat entries dropped, {r.get('skipped_by_name', 0)} skipped by name), {r['votes']} votes: S2e1D2 {r['S2e1D2_wins']}, B {r['B_wins']}, equal {r['equal']}.\n"
             f"S2e1D2's share of decided votes: {share} (95% Wilson {ci}); bar {r['bar']:.0%} of at least {r['min_votes']} decided votes.\n"
             f"People leaning S2e1D2 / B / even: {lean['S2e1D2']} / {lean['B']} / {lean['even']}.\n"
             f"Verdict: {r['verdict']}.")
@@ -233,12 +249,12 @@ def main(argv=None, root: pathlib.Path | None = None) -> None:
     if not a.csv:
         raise SystemExit("score needs --csv (the form's responses, downloaded as CSV)")
     key = json.loads((FORMS / KEY_NAME).read_text(encoding="utf-8"))
-    SOURCE.update(csv=[pathlib.Path(c) for c in a.csv], key=key)
+    SOURCE.update(csv=[pathlib.Path(c) for c in a.csv], key=key, skip=skip_names(FORMS / SKIP_NAME))
     if a.record:
-        answers = read_answers(SOURCE["csv"], len(key["pairs"]))
+        answers = read_answers(SOURCE["csv"], len(key["pairs"]), SOURCE["skip"])
         res = cache.run_or_load(NAME, run, rerun=True, key_digest=digest(key), answers_digest=digest(answers))
     else:
-        res = score(SOURCE["csv"], key)
+        res = score(SOURCE["csv"], key, SOURCE["skip"])
     print(table(res))
 
 

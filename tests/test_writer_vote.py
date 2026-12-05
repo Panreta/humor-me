@@ -107,3 +107,9 @@ def test_repeat_names_keep_the_earliest_entry_across_both_sheets_and_blank_names
     # Sam's earlier entry is version B's "Bit A" (side2, B); the later "Bit 2" in A is dropped; both blank names count
     assert r["raters"] == 3 and r["repeats_dropped"] == 1 and (r["S2e1D2_wins"], r["B_wins"]) == (2, 1)
     assert "sam" not in json.dumps(r).lower() and "repeat entries dropped" in wv.table(r)
+
+    s = wv.score([tmp_path / "a.csv", tmp_path / "b.csv"], key, skip={"SAM LEE"})
+    assert s["raters"] == 2 and s["skipped_by_name"] == 2 and s["repeats_dropped"] == 0
+    f = tmp_path / "skip.txt"
+    f.write_text("# the user's own entry" + chr(10) + "  Sam   Lee  # not blind" + chr(10) * 2, encoding="utf-8")
+    assert wv.skip_names(f) == {"sam lee"} and wv.skip_names(tmp_path / "missing.txt") == set()
