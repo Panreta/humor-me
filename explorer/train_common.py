@@ -69,6 +69,17 @@ def config_kwargs(cls, wanted: dict) -> dict:
     return {k: v for k, v in wanted.items() if k in fields}
 
 
+def eval_kwargs(val: bool, save_steps: int = 25) -> dict:
+    """The trainer's save and evaluation schedule. Without a validation file it is S's (a save every `save_steps` steps, the last
+    two kept, no evaluation), so S stays reproducible. With one (S2, D-132) the loss on it is logged at the end of every epoch and
+    every epoch's checkpoint is kept, with no "best" model loaded at the end: epochs are picked by code scores on the eval set
+    (and votes only for the winner), not by loss."""
+    if not val:
+        return dict(save_steps=save_steps, save_total_limit=2)
+    return dict(eval_strategy="epoch", save_strategy="epoch", save_total_limit=None, load_best_model_at_end=False,
+                per_device_eval_batch_size=1)
+
+
 def tokenizer_source(base: str) -> str:
     """Where the tokenizer is loaded from: the base model id, never a merged model's folder. Merging changes weights only, and
     transformers 4.57.x warns about a "Mistral regex" for a local folder whose config.json a newer 4.57 release wrote, Qwen
