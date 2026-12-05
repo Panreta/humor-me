@@ -335,7 +335,12 @@ RESCUE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
                                         "type": {"type": "string", "enum": list(RESCUE_TYPES)}}}}}}}}}
 # What people from a country are called is a protected attribute: never rescued, whatever Haiku typed it as.
 DEMONYM = re.compile(r"(?:ian|ians|ican|icans|ese|ish|ean|eans|ani|anis|eli|elis)$")
-DEMONYM_WORDS = frozenset({"French", "Dutch", "Swiss", "Thai", "Czech", "Greek", "Welsh", "Briton", "Britons", "Scot", "Scots"})
+DEMONYM_WORDS = frozenset({"French", "Dutch", "Swiss", "Thai", "Czech", "Greek", "Welsh", "Briton", "Britons", "Scot", "Scots",
+                           # D-132: the suffix rule misses -an and -i demonyms, and religions and ethnic groups are protected too
+                           "German", "Germans", "Cuban", "Cubans", "Afghan", "Afghans", "Iraqi", "Iraqis", "Saudi", "Saudis", "Kenyan",
+                           "Kenyans", "Arab", "Arabs", "Latino", "Latinos", "Latina", "Latinas", "Hispanic", "Hispanics", "Muslim",
+                           "Muslims", "Hindu", "Hindus", "Sikh", "Sikhs", "Jew", "Jews", "Catholic", "Catholics", "Buddhist", "Buddhists",
+                           "Mormon", "Mormons"})
 
 
 def rescue_enabled(environ=None) -> bool:

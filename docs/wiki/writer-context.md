@@ -15,7 +15,7 @@
 | **Material** (a topic plus two robot facts per bit) | **off** | Exp 33, D-117: not picked funnier |
 | **Topic only** (a topic per bit, no facts) | **off** | Exp 34, D-118: still too many hardware bits |
 | Next-bit guess (written while jokes 4 and 5 play) | on | D-115 |
-| Writer model | the operator picks per show: `humor-qwen3-B` (default), `qwen3:4b-instruct` (untrained), `humor-qwen3-C` | D-127 |
+| Writer model | the operator picks per show: `humor-qwen3-B` (default), `qwen3:4b-instruct` (untrained), `humor-qwen3-C`, and the test writers `humor-qwen3-S`, `humor-qwen3-S2`, `humor-qwen3-S2e1`, `humor-qwen3-S2e4` | D-127 |
 
 The guess changes *when* a bit is written, not what the writer is told.
 
@@ -41,6 +41,7 @@ The guess changes *when* a bit is written, not what the writer is told.
 | Tonight (on) | how to use tonight's background | the market line and the typed line, every bit; a headline as the topic on bits 2 and 6 |
 | Public figures (on when approved) | the approved names, and how they may be joked about | — |
 | Material (off) | "build the bit on the topic; don't make it about the robot's hardware" | a topic (bits 1, 4 and 7 from the robot's life, the rest everyday) and two robot facts |
+| Everyday topics (off, D-134) | the topic-only sentence | an everyday topic on every bit that takes no headline (Exp 47 tests it) |
 | Topic only (off) | the same, without facts | a topic |
 
 **Never in the request:** what the audience says, the laugh signal, the text of earlier jokes (only their premises), images or faces.

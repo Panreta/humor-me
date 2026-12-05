@@ -10,9 +10,10 @@ import sys
 from explorer import train_common as tcm
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default="data/dpo/train/sft_B.jsonl")
+    ap.add_argument("--val", default=None, help="a validation jsonl (S2, D-132): log eval_loss and save a checkpoint at the end of every epoch")
     ap.add_argument("--out", default="data/dpo/train/runs/sft_B")
     ap.add_argument("--base", default=tcm.DEFAULT_BASE)
     ap.add_argument("--lr", type=float, default=1e-4)
@@ -23,7 +24,11 @@ def main() -> None:
     ap.add_argument("--max-hours", type=float, default=7.5, help="save and stop this long after the start (the job limit is 8 h)")
     ap.add_argument("--save-steps", type=int, default=25)
     ap.add_argument("--dtype", default="fp16", choices=("fp16", "fp32"), help="fp16: fp16 weights, mixed precision; fp32: plain fp32, the fallback when fp16 keeps overflowing")
-    a = ap.parse_args()
+    return ap
+
+
+def main() -> None:
+    a = build_parser().parse_args()
     from datasets import Dataset
     from peft import LoraConfig
     from trl import SFTConfig, SFTTrainer
@@ -32,15 +37,21 @@ def main() -> None:
     rows = tcm.sft_rows(tcm.read_jsonl(a.data))
     tcm.check_lengths(tok, rows, ("completion",), a.max_length)
     data = Dataset.from_list(rows)
+    val = None
+    if a.val:
+        val_rows = tcm.sft_rows(tcm.read_jsonl(a.val))
+        tcm.check_lengths(tok, val_rows, ("completion",), a.max_length)
+        val = Dataset.from_list(val_rows)
+        print(f"[val] {len(val)} rows; eval loss and a checkpoint at the end of every epoch, all kept", flush=True)
     print(f"[data] {len(data)} rows; prompt tail {data[0]['prompt'][-60:]!r}", flush=True)
     cfg = SFTConfig(**tcm.config_kwargs(SFTConfig, dict(
         output_dir=a.out, learning_rate=a.lr, num_train_epochs=a.epochs, max_steps=a.max_steps, per_device_train_batch_size=1,
         gradient_accumulation_steps=a.accum, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
-        fp16=tcm.amp(a.dtype), logging_steps=1, save_steps=a.save_steps, save_total_limit=2, report_to="none", seed=0, max_grad_norm=1.0,
+        fp16=tcm.amp(a.dtype), logging_steps=1, **tcm.eval_kwargs(val is not None, a.save_steps), report_to="none", seed=0, max_grad_norm=1.0,
         warmup_ratio=0.05, lr_scheduler_type="cosine", max_length=a.max_length, completion_only_loss=True,
         dataloader_num_workers=0)))
     guard = tcm.callbacks(a.max_hours, a.dtype)
-    trainer = SFTTrainer(model=model, args=cfg, train_dataset=data, processing_class=tok, peft_config=LoraConfig(**tcm.LORA),
+    trainer = SFTTrainer(model=model, args=cfg, train_dataset=data, eval_dataset=val, processing_class=tok, peft_config=LoraConfig(**tcm.LORA),
                          callbacks=[guard])
     tcm.check_trainable_fp32(trainer.model)
     tcm.inspect_tokens(tok, trainer.train_dataset[0]["input_ids"], "first example")
