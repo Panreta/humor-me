@@ -83,15 +83,14 @@ function createForm() {{
     .setDescription('A robot comedian wrote each of these short stand-up bits. Each question shows two bits written for the same ' +
       'situation. Read both (out loud if you can) and pick the funnier one, or "Both equal". Go with your gut. ' +
       'About 6 minutes. Anonymous: no names, nothing else is collected.')
-    .setProgressBar(true)
-    .setShuffleQuestions(false)
+    .setShuffleQuestions(true)
     .setAllowResponseEdits(false)
     .setCollectEmail(false);
+  // One section, each pair's bits inside its own question: Forms shuffles questions only within a section, and a separate
+  // header item would be shuffled away from its question. Each person gets their own order (no order effect, no copying).
   PAIRS.forEach(p => {{
-    form.addPageBreakItem().setTitle('Pair ' + p.n + ' of ' + PAIRS.length);
-    form.addSectionHeaderItem().setTitle('Bit 1').setHelpText(p.a);
-    form.addSectionHeaderItem().setTitle('Bit 2').setHelpText(p.b);
     form.addMultipleChoiceItem().setTitle('Pair ' + p.n + ': which is funnier?')
+      .setHelpText('BIT 1\\n' + p.a + '\\n\\nBIT 2\\n' + p.b)
       .setChoiceValues({json.dumps(list(CHOICES))}).setRequired(true);
   }});
   const ss = SpreadsheetApp.create('Which robot bit is funnier? (responses)');
@@ -208,6 +207,7 @@ def main(argv=None, root: pathlib.Path | None = None) -> None:
         make(root, se.pool_eval(root))
         return
     if a.sub == "form":
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows redirects stdout as cp1252; the bits have em dashes
         print(form_script(from_key(root, se.pool_eval(root), json.loads((vote_dir(root) / "key.json").read_text(encoding="utf-8")))))
         return
     if not a.csv:

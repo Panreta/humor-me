@@ -40,7 +40,7 @@ def test_make_freezes_the_plan_and_the_form_has_no_name_field(tmp_path, monkeypa
     pairs = wv.from_key(tmp_path, prompts, key)
     assert [p["bit1"] for p in pairs] == [p["bit1"] for p in wv.plan(tmp_path, prompts)]
     gs = wv.form_script(pairs)
-    assert "Your name" not in gs and "Both equal" in gs and "setCollectEmail(false)" in gs
+    assert "Your name" not in gs and "Both equal" in gs and "setCollectEmail(false)" in gs and r"'BIT 1\n'" in gs and "setShuffleQuestions(true)" in gs and "addPageBreakItem" not in gs
     with pytest.raises(SystemExit):
         wv.make(tmp_path, prompts, out=lambda *_: None)
 
