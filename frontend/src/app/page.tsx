@@ -130,6 +130,42 @@ export default function Home() {
       <div className={showing ? styles.wave : styles.waveSmall} aria-hidden="true">
         <Waveform analyser={analyser} />
       </div>
+      {busy && (
+        // Under the wave because it stops the audio. Never takes focus, like the reaction buttons, so Space can't press it.
+        <button
+          type="button"
+          tabIndex={-1}
+          className={styles.pause}
+          aria-pressed={paused}
+          aria-label={paused ? "Resume (P)" : "Pause (P)"}
+          title={paused ? "Resume (P)" : "Pause (P)"}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={togglePause}
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            {paused ? <path d="M8 5v14l11-7z" fill="currentColor" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" />}
+          </svg>
+          <kbd className={styles.pauseKey}>P</kbd>
+        </button>
+      )}
+      {busy && (
+        // A setting, not an action, so it sits in the corner. A switch, never a key: keys are reactions.
+        <button
+          type="button"
+          role="switch"
+          tabIndex={-1}
+          className={styles.modeSwitch}
+          aria-checked={debug}
+          title="Show the spoken lines (debug). Keep off for an audience."
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setDebug((d) => !d)}
+        >
+          <span className={styles.modeLabel}>Lines</span>
+          <span className={debug ? styles.trackOn : styles.track}>
+            <span className={styles.thumb} />
+          </span>
+        </button>
+      )}
       {showing && (
         <RoomStrip
           items={[
@@ -183,28 +219,6 @@ export default function Home() {
               );
             })}
           </div>
-          {/* Never takes focus, like the reaction buttons, so Space can't press it. */}
-          <button
-            type="button"
-            tabIndex={-1}
-            className={styles.secondary}
-            aria-pressed={paused}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={togglePause}
-          >
-            {paused ? "Resume (P)" : "Pause (P)"}
-          </button>
-          {/* A button, never a key: keys are reactions. Never takes focus either, so Space can't press it. */}
-          <button
-            type="button"
-            tabIndex={-1}
-            className={styles.secondary}
-            aria-pressed={debug}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setDebug((d) => !d)}
-          >
-            {debug ? "Hide the lines" : "Show the lines (debug)"}
-          </button>
         </section>
       ) : ratingUp ? (
         <section className={styles.panel} aria-label="Rating">
