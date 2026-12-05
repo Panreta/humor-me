@@ -2230,3 +2230,5 @@ Decided by the user, 2026-12-04, before anything is written or trained. Pre-regi
 **What is not controlled.** The base is a mid-schedule checkpoint, not a finished 1-epoch run (above); one Haiku judge's taste; S2e1D against S2e1 only (not against B or the base); one person's 15 votes; Q4_K_M quantisation may move the trained writer a little.
 
 **Commands.** In order, with time and cost, in `explorer/README.md` rows 43 to 52. The PR runs none of them.
+
+**Addendum (2026-12-04): the vote is replaced (D-139).** The user dropped all further human votes. S2e1D vs S2e1 is reported by the D-139 code metrics and the Opus star tournament instead (S2e1D joins both once its bits exist). Nothing is gated; the demo writer is the user's call.
