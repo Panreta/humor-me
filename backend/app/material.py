@@ -17,11 +17,13 @@ from app.safety import STANDARD_AGES
 DATA = pathlib.Path(__file__).resolve().parent / "material"
 SHEET_ID = "character-v1"
 LIST_ID = "topics-v1"
+LIST_ID_V2 = "topics-v2"  # D-132's list; the everyday variant (D-134) reads it, the other variants still read topics-v1
 FACTS_PER_BIT = 2
 CHARACTER_EVERY = 3  # bits 1, 4, 7 take a topic from the robot's own life (`from: character`), the rest an everyday one
 CHARACTER, EVERYDAY = "character", "everyday"
 FULL, TOPIC = "full", "topic"  # D-117: topic and two facts; D-118: the topic alone
-VARIANTS = (FULL, TOPIC)
+EVERYDAY_ONLY = "everyday"  # D-134: topic alone, only `from: everyday` entries of topics-v2, on every bit that takes no headline
+VARIANTS = (FULL, TOPIC, EVERYDAY_ONLY)
 
 
 def _load(name: str, key: str) -> list:
@@ -62,11 +64,14 @@ class ShowMaterial:
         self.seed = secrets.randbits(32) if seed is None else seed
         rng = random.Random(self.seed)
         self.facts = list(load_sheet() if facts is None else facts)
-        self.topics = list(load_topics() if topics is None else topics)
+        if variant == EVERYDAY_ONLY:  # never a robot_life topic: Exp 34 measured 40% hardware bits on those
+            self.topics = [t for t in (load_topics(LIST_ID_V2) if topics is None else topics) if t[2] == EVERYDAY]
+        else:
+            self.topics = list(load_topics() if topics is None else topics)
         rng.shuffle(self.facts)  # shuffled in the topic variant too, so one seed gives both variants the same topic order
         rng.shuffle(self.topics)
         self.history = dict(history or {})
-        self.sheet_id, self.list_id = (SHEET_ID if variant == FULL else None), LIST_ID
+        self.sheet_id, self.list_id = (SHEET_ID if variant == FULL else None), (LIST_ID_V2 if variant == EVERYDAY_ONLY else LIST_ID)
         self._topic_plays: list[str] = []  # topics played this show, in order
         self._fact_uses: dict[str, int] = {}
         self._played_bits: set[int] = set()
@@ -80,7 +85,7 @@ class ShowMaterial:
         none, the other pool's; when every topic has been used, the least recently used of the bit's own pool (this
         show's plays count as the latest) and `recycled`. An adult topic is skipped in a room outside STANDARD_AGES.
         The facts are the least used this show, ties broken by the seeded order; the topic variant draws none."""
-        want = CHARACTER if bit % CHARACTER_EVERY == 1 else EVERYDAY
+        want = CHARACTER if bit % CHARACTER_EVERY == 1 and self.variant != EVERYDAY_ONLY else EVERYDAY
         eligible = [(t, src) for t, adult, src in self.topics if not adult or age in STANDARD_AGES]
         fresh = [(t, src) for t, src in eligible if normalise(t) not in self.history and t not in self._topic_plays]
         recycled = not fresh
@@ -111,10 +116,10 @@ class ShowMaterial:
 
 
 def variant(environ=None) -> str | None:
-    """The MATERIAL setting: off (None) unless 1, true, yes, on or full (topic and facts, D-117) or topic (D-118)."""
+    """The MATERIAL setting: off (None) unless 1, true, yes, on or full (topic and facts, D-117), topic (D-118) or everyday (D-134)."""
     value = (os.environ if environ is None else environ).get("MATERIAL", "0").strip().lower()
-    if value == TOPIC:
-        return TOPIC
+    if value in (TOPIC, EVERYDAY_ONLY):
+        return value
     return FULL if value in ("1", "true", "yes", "on", FULL) else None
 
 
