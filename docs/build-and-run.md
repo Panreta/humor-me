@@ -27,8 +27,9 @@ Leave the rest at their defaults. Tonight's context (market move, news) is on by
 
 ```sh
 ollama pull qwen3:4b-instruct          # the base writer, available to anyone
-# Trained writers B and C, only if you have their GGUF files in data/dpo/train/gguf/ (not in the repo):
+# Trained writers, only if you have their GGUF files in data/dpo/train/gguf/ (not in the repo). The picker greys out a writer until it exists:
 (cd data/dpo/train/gguf && ollama create humor-qwen3-B -f Modelfile.B && ollama create humor-qwen3-C -f Modelfile.C)
+(cd data/dpo/train/gguf && for w in S S2 S2e1 S2e4; do ollama create humor-qwen3-$w -f Modelfile.$w; done)   # S and the S2 test writers
 ```
 
 ## 3. Start Ollama (terminal 1)
