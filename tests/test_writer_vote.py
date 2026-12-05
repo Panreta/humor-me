@@ -37,12 +37,12 @@ def test_plan_is_seeded_skips_prompts_missing_a_writer_and_keeps_each_side_with_
 
 def test_make_freezes_the_plan_and_writes_no_form(tmp_path, monkeypatch):
     prompts = fake_root(tmp_path, monkeypatch)
-    d = wv.make(tmp_path, prompts, out=lambda *_: None)
-    key = json.loads((d / "key.json").read_text(encoding="utf-8"))
+    k = wv.make(tmp_path, prompts, out=lambda *_: None, forms=tmp_path / "forms")
+    key = json.loads(k.read_text(encoding="utf-8"))
     assert key["bar"] == 0.60 and key["min_votes"] == 60 and len(key["pairs"]) == 12 and "bit1" not in key["pairs"][0]
-    assert not (d / "make_form.gs").exists()
+    assert [x.name for x in (tmp_path / "forms").iterdir()] == [wv.KEY_NAME]
     with pytest.raises(SystemExit):
-        wv.make(tmp_path, prompts, out=lambda *_: None)
+        wv.make(tmp_path, prompts, out=lambda *_: None, forms=tmp_path / "forms")
 
 
 def write_csv(path, rows, n=12):

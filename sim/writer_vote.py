@@ -7,7 +7,7 @@ The bar is fixed before the first vote (D-142): S2e1D2 replaces B as the default
 are not ties. Fewer than MIN_VOTES decided votes: no verdict, B stays.
 
 Usage (laptop):
-    python -m sim.writer_vote make     # -> data/dpo-s2/eval/_vote/B-S2e1D2/key.json; refuses to redo a made plan
+    python -m sim.writer_vote make     # -> local/forms/writer-vote-B-S2e1D2-key.json; refuses to redo a made plan
     python -m sim.writer_vote score --csv <A.csv> --csv <B.csv> [--record]   # -> reports/metrics/writer_vote.json (counts only)
 """
 import argparse
@@ -46,8 +46,8 @@ SIDE_OF = {"Bit 1": "side1", "Bit 2": "side2", "Bit A": "side2", "Bit B": "side1
 COLUMN = "Pair {n}: which is funnier?"
 
 
-def vote_dir(root: pathlib.Path) -> pathlib.Path:
-    return se.eval_root(root) / "_vote" / "B-S2e1D2"
+FORMS = ROOT / "local" / "forms"  # the form and its key stay local, not in the repo (the user, 2026-12-05)
+KEY_NAME = "writer-vote-B-S2e1D2-key.json"
 
 
 # --- the plan ------------------------------------------------------------------------------------------------------------
@@ -93,21 +93,20 @@ def plan(root: pathlib.Path, prompts: list[dict], halves: dict = HALVES, seed: s
     return out
 
 
-def make(root: pathlib.Path, prompts: list[dict], out=print) -> pathlib.Path:
-    d = vote_dir(root)
-    key_path = d / "key.json"
+def make(root: pathlib.Path, prompts: list[dict], out=print, forms: pathlib.Path = FORMS) -> pathlib.Path:
+    key_path = forms / KEY_NAME
     if key_path.exists():
         raise SystemExit(f"{key_path} exists: the plan is frozen once made (D-142). Delete it only if no one has seen the form")
     pairs = plan(root, prompts)
     if len(pairs) < N_PAIRS:
         raise SystemExit(f"only {len(pairs)} prompts have an on-topic clean thread from both writers; need {HALVES}")
-    d.mkdir(parents=True, exist_ok=True)
+    forms.mkdir(parents=True, exist_ok=True)
     key = {"seed": SEED, "bar": BAR, "min_votes": MIN_VOTES, "prompts_sha8": se.eval_sha(prompts), "halves": HALVES,
            "filter": "no line with a hardware word or a percentage, in either bit", "rates": eligible(root, prompts)[1],
            "pairs": [{k: p[k] for k in ("pair", "id", "half", "side1", "side2")} for p in pairs]}
     key_path.write_text(json.dumps(key, indent=1), encoding="utf-8")
     out(f"{len(pairs)} pairs; S2e1D2 is Bit 1 in {sum(p['side1'] == CHALLENGER for p in pairs)}. Wrote {key_path}")
-    return d
+    return key_path
 
 
 # --- the numbers ---------------------------------------------------------------------------------------------------------
@@ -202,7 +201,7 @@ def main(argv=None, root: pathlib.Path | None = None) -> None:
         return
     if not a.csv:
         raise SystemExit("score needs --csv (the form's responses, downloaded as CSV)")
-    key = json.loads((vote_dir(root) / "key.json").read_text(encoding="utf-8"))
+    key = json.loads((FORMS / KEY_NAME).read_text(encoding="utf-8"))
     SOURCE.update(csv=[pathlib.Path(c) for c in a.csv], key=key)
     if a.record:
         answers = read_answers(SOURCE["csv"], len(key["pairs"]))
