@@ -8,7 +8,7 @@ are not ties. Fewer than MIN_VOTES decided votes: no verdict, B stays.
 Usage (laptop):
     python -m sim.writer_vote make     # -> data/dpo-s2/eval/_vote/B-S2e1D2/key.json; refuses to redo a made plan
     python -m sim.writer_vote form     # prints the Apps Script that builds the form from the frozen plan (paste it yourself)
-    python -m sim.writer_vote score --csv <responses.csv> [--record]   # -> reports/metrics/writer_vote.json (counts only)
+    python -m sim.writer_vote score --csv <A.csv> --csv <B.csv> [--record]   # -> reports/metrics/writer_vote.json (counts only)
 """
 import argparse
 import csv
@@ -72,32 +72,52 @@ def numbered(lines: list[str]) -> str:
     return "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
 
 
-def form_script(pairs: list[dict]) -> str:
-    data = json.dumps([{"n": p["pair"], "a": numbered(p["bit1"]), "b": numbered(p["bit2"])} for p in pairs], ensure_ascii=False, indent=1)
-    return f"""// Builds the "Which robot bit is funnier?" Google Form and a response sheet in your Drive.
-// script.google.com -> New project -> paste this -> Run createForm -> allow access -> copy the links from the log.
-const PAIRS = {data};
+VERSIONS = 2  # forms with different pair orders: Forms can't shuffle pages, and the user wants one pair per page (D-142)
 
-function createForm() {{
-  const form = FormApp.create('Which robot bit is funnier?')
-    .setDescription('A robot comedian wrote each of these short stand-up bits. Each question shows two bits written for the same ' +
-      'situation. Read both (out loud if you can) and pick the funnier one, or "Both equal". Go with your gut. ' +
-      'About 6 minutes. Anonymous: no names, nothing else is collected.')
-    .setShuffleQuestions(true)
-    .setAllowResponseEdits(false)
-    .setCollectEmail(false);
-  // One section, each pair's bits inside its own question: Forms shuffles questions only within a section, and a separate
-  // header item would be shuffled away from its question. Each person gets their own order (no order effect, no copying).
-  PAIRS.forEach(p => {{
-    form.addMultipleChoiceItem().setTitle('Pair ' + p.n + ': which is funnier?')
-      .setHelpText('BIT 1\\n' + p.a + '\\n\\nBIT 2\\n' + p.b)
-      .setChoiceValues({json.dumps(list(CHOICES))}).setRequired(true);
+
+def orders(n_pairs: int, versions: int = VERSIONS, seed: str = SEED) -> list[list[int]]:
+    """Each version's page order: the second is the first reversed, so every pair sits early in one version and late in the other."""
+    first = list(range(1, n_pairs + 1))
+    random.Random(seed + "-order").shuffle(first)
+    return [first, first[::-1]][:versions]
+
+
+def form_script(pairs: list[dict], versions: int = VERSIONS) -> str:
+    data = json.dumps([{"n": p["pair"], "a": numbered(p["bit1"]), "b": numbered(p["bit2"])} for p in pairs], ensure_ascii=False, indent=1)
+    names = [chr(ord("A") + v) for v in range(versions)]
+    return f"""// Builds {versions} versions of the "Which robot bit is funnier?" Google Form ({", ".join(names)}), each with its own response sheet.
+// Same 12 pairs, one per page, in a different order per version. Hand people sitting together different versions.
+// script.google.com -> New project -> paste this -> Run createForms -> allow access -> copy the links from the log.
+const PAIRS = {data};
+const ORDERS = {json.dumps(orders(len(pairs), versions))};
+const NAMES = {json.dumps(names)};
+
+function createForms() {{
+  const byN = {{}};
+  PAIRS.forEach(p => byN[p.n] = p);
+  ORDERS.forEach((order, v) => {{
+    const title = 'Which robot bit is funnier? (' + NAMES[v] + ')';
+    const form = FormApp.create(title)
+      .setDescription('A robot comedian wrote each of these short stand-up bits. Each page shows two bits written for the same ' +
+        'situation. Read both (out loud if you can) and pick the funnier one, or "Both equal". Go with your gut. ' +
+        'About 6 minutes. Anonymous: no names, nothing else is collected.')
+      .setProgressBar(true)
+      .setShuffleQuestions(false)
+      .setAllowResponseEdits(false)
+      .setCollectEmail(false);
+    order.forEach((n, i) => {{
+      const p = byN[n];
+      if (i > 0) form.addPageBreakItem().setTitle((i + 1) + ' of ' + order.length);
+      // the question title stays 'Pair n' so every version's sheet has the same columns for scoring
+      form.addMultipleChoiceItem().setTitle('Pair ' + p.n + ': which is funnier?')
+        .setHelpText('BIT 1\\n' + p.a + '\\n\\nBIT 2\\n' + p.b)
+        .setChoiceValues({json.dumps(list(CHOICES))}).setRequired(true);
+    }});
+    const ss = SpreadsheetApp.create(title + ' (responses)');
+    form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
+    Logger.log('Version ' + NAMES[v] + ' link: ' + form.getPublishedUrl());
+    Logger.log('Version ' + NAMES[v] + ' responses: ' + ss.getUrl());
   }});
-  const ss = SpreadsheetApp.create('Which robot bit is funnier? (responses)');
-  form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
-  Logger.log('Send this link to people: ' + form.getPublishedUrl());
-  Logger.log('Edit the form: ' + form.getEditUrl());
-  Logger.log('Responses sheet: ' + ss.getUrl());
 }}
 """
 
@@ -120,10 +140,12 @@ def make(root: pathlib.Path, prompts: list[dict], out=print) -> pathlib.Path:
 
 # --- the numbers ---------------------------------------------------------------------------------------------------------
 
-def read_answers(csv_path: pathlib.Path, n_pairs: int) -> list[dict[int, str]]:
-    """One dict per response row (pair -> choice), in file order. Blank answers are left out."""
-    with open(csv_path, newline="", encoding="utf-8-sig") as f:
-        rows = list(csv.DictReader(f))
+def read_answers(csv_paths, n_pairs: int) -> list[dict[int, str]]:
+    """One dict per response row (pair -> choice), files in the order given (one per form version). Blank answers are left out."""
+    rows = []
+    for path in [csv_paths] if isinstance(csv_paths, (str, pathlib.Path)) else csv_paths:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            rows += list(csv.DictReader(f))
     return [{n: r[COLUMN.format(n=n)].strip() for n in range(1, n_pairs + 1) if (r.get(COLUMN.format(n=n)) or "").strip()} for r in rows]
 
 
@@ -133,9 +155,9 @@ def p_meets_bar(p: float, n: int, bar: float = BAR) -> float:
     return sum(math.comb(n, k) * p ** k * (1 - p) ** (n - k) for k in range(k0, n + 1))
 
 
-def score(csv_path: pathlib.Path, key: dict) -> dict:
+def score(csv_paths, key: dict) -> dict:
     pairs = {p["pair"]: p for p in key["pairs"]}
-    raters = read_answers(csv_path, len(pairs))
+    raters = read_answers(csv_paths, len(pairs))
     wins = losses = ties = 0
     per_rater = []
     for ans in raters:
@@ -195,7 +217,7 @@ def table(r: dict) -> str:
 def main(argv=None, root: pathlib.Path | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m sim.writer_vote", description=__doc__.split("\n")[0])
     ap.add_argument("sub", choices=("make", "form", "score", "power"))
-    ap.add_argument("--csv")
+    ap.add_argument("--csv", action="append", help="one per form version")
     ap.add_argument("--record", action="store_true")
     a = ap.parse_args(argv)
     root = root or s2.DATA
@@ -213,12 +235,12 @@ def main(argv=None, root: pathlib.Path | None = None) -> None:
     if not a.csv:
         raise SystemExit("score needs --csv (the form's responses, downloaded as CSV)")
     key = json.loads((vote_dir(root) / "key.json").read_text(encoding="utf-8"))
-    SOURCE.update(csv=pathlib.Path(a.csv), key=key)
+    SOURCE.update(csv=[pathlib.Path(c) for c in a.csv], key=key)
     if a.record:
-        answers = read_answers(pathlib.Path(a.csv), len(key["pairs"]))
+        answers = read_answers(SOURCE["csv"], len(key["pairs"]))
         res = cache.run_or_load(NAME, run, rerun=True, key_digest=digest(key), answers_digest=digest(answers))
     else:
-        res = score(pathlib.Path(a.csv), key)
+        res = score(SOURCE["csv"], key)
     print(table(res))
 
 

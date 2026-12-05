@@ -40,7 +40,7 @@ def test_make_freezes_the_plan_and_the_form_has_no_name_field(tmp_path, monkeypa
     pairs = wv.from_key(tmp_path, prompts, key)
     assert [p["bit1"] for p in pairs] == [p["bit1"] for p in wv.plan(tmp_path, prompts)]
     gs = wv.form_script(pairs)
-    assert "Your name" not in gs and "Both equal" in gs and "setCollectEmail(false)" in gs and r"'BIT 1\n'" in gs and "setShuffleQuestions(true)" in gs and "addPageBreakItem" not in gs
+    assert "Your name" not in gs and "Both equal" in gs and "setCollectEmail(false)" in gs and r"'BIT 1\n'" in gs and "addPageBreakItem" in gs
     with pytest.raises(SystemExit):
         wv.make(tmp_path, prompts, out=lambda *_: None)
 
@@ -81,3 +81,13 @@ def test_the_bar_is_60_percent_of_decided_votes(tmp_path, wins, want):
 
 def test_power_matches_the_binomial():
     assert wv.p_meets_bar(0.5, 85) < 0.05 and wv.p_meets_bar(0.65, 85) > 0.8 and abs(wv.p_meets_bar(0.6, 1) - 0.6) < 1e-9
+
+
+def test_versions_cover_every_pair_in_different_orders_and_score_merges_their_sheets(tmp_path):
+    a, b = wv.orders(12)
+    assert sorted(a) == sorted(b) == list(range(1, 13)) and a != b and a != list(range(1, 13))
+    key = {"bar": 0.6, "min_votes": 1, "pairs": [{"pair": n, "side1": "S2e1D2", "side2": "B"} for n in range(1, 13)]}
+    write_csv(tmp_path / "a.csv", [{1: "Bit 1"}])
+    write_csv(tmp_path / "b.csv", [{1: "Bit 2"}, {2: "Bit 1"}])
+    r = wv.score([tmp_path / "a.csv", tmp_path / "b.csv"], key)
+    assert r["raters"] == 3 and (r["S2e1D2_wins"], r["B_wins"]) == (2, 1)
