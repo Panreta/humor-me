@@ -2321,4 +2321,9 @@ Decided by the user, 2026-12-05. Branch `feat/writer-elo`, stacked on `feat/writ
 
 **Commands (laptop):** `python -m sim.writer_elo judge --env-file $ENV` (estimate), the same with `--yes`, then `score --record`, then re-run the Exp 50 notebook cells. Rows 59 and 60 of `explorer/README.md`.
 
-**Result.** Pending: nothing has run (2026-12-05).
+**Result (2026-12-05): two tiers. S2e1D2 and B sit far above the other six, which are within about 70 Elo of each other.** 1,260 new Opus calls, all answered; 894 consistent pairs over 28 pairings. Elo with the length term, S2e1 = 0 (95% bootstrap): S2e1D2 +322 (+246 to +414), B +282 (+213 to +366), S2 +67 (+7 to +128), S2e4 +46 (-12 to +102), A +36 (-23 to +96), C +34 (-27 to +94), S +13 (-45 to +76), S2e1 0. P(beats S2e1 at equal length): S2e1D2 86%, B 84%, the rest 52% to 59%.
+- **Top tier:** S2e1D2 and B tie head to head (12 to 12, 6 inconsistent); their ranges overlap. Each beats every middle writer in 78% to 93% of consistent pairs.
+- **Middle tier:** every range but S2's crosses 0; S2's low end is +7, so S2 over S2e1 is barely outside a tie. The order inside the tier (S2, S2e4, A, C, S, S2e1) is not settled at 30 prompts.
+- **Length:** slope 0.85 per doubling (0.39 to 1.37). Without the length term the order is identical and the top two rise about 50 to 60 points.
+- **Fit:** deviance 998.8 against 1,239.4 for a coin flip; 0 of 28 pairings have an observed rate outside the Wilson 95% interval around the fitted one, so one strength per writer describes Opus's picks (no sign of intransitivity at this size).
+- **Reading.** By Claude's taste the DPO and Haiku-preference training (S2e1D2, B) is what separates writers; varied SFT data (S2 family) and base A are indistinguishable. Same caveats as D-139: Opus matched the user on 47%, and both top writers were trained toward Haiku's picks, which Opus agrees with on 78%. Safety from Exp 49's code metrics: S2e1D2 81% safe threads, B 76%, S2e1 89%. The demo writer is the user's call.
