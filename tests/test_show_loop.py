@@ -232,7 +232,7 @@ def test_a_corrupt_session_log_fails_the_start_visibly(server):
 
 
 def test_the_mode_never_reaches_the_client(server):
-    fields = {"line": {"type", "text"}, "reaction_window": {"type", "state", "bit", "joke"}, "bit_window": {"type", "state", "bit"},
+    fields = {"line": {"type", "text", "source", "next_text"}, "reaction_window": {"type", "state", "bit", "joke"}, "bit_window": {"type", "state", "bit"},
               "sim_reaction": {"type", "bit", "joke", "key"}, "show_end": {"type", "status", "ratable"},
               "writer": {"type", "model"}}
     with TestClient(main.app).websocket_connect("/ws") as ws:

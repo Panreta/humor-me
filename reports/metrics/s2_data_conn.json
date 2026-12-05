@@ -1,0 +1,17 @@
+{"params": {"sft_sha8": "669c8c48"}, "results": {
+  "rows": 869,
+  "distinct_stems": 208,
+  "max_stem": "i was",
+  "max_stem_share": 0.04948216340621404,
+  "top4_share": 0.19792865362485615,
+  "hardware_share": 0.04487917146144994,
+  "top_stems": [["i was", 43], ["i just", 43], ["i notic", 43], ["i onc", 43], ["i'm a", 43], ["i've been", 43], ["i've studi", 31], ["i tri", 30]],
+  "checks": {"rows": true, "max_stem_share": true, "top4_share": true, "hardware_share": true},
+  "passes": true,
+  "hardware_ok": true,
+  "bars": {"rows_min": 800, "stem_share_max": 0.05, "top4_share_max": 0.2, "hardware_share_max": 0.15},
+  "bars_status": "confirmed by the user 2026-12-01; rows lowered from the proposed 1,200 to 800 after the first gate (869 rows)",
+  "dropped": {"no usable thread": 304, "filter": 22, "stem cap": 939},
+  "bits_with_a_usable_thread": 1890,
+  "sft_sha8": "669c8c48"
+}}

@@ -173,7 +173,7 @@ Runs in parallel once T0 is merged: T1, T2, T7, T8.
 
 - **Goal:** the browser can start a show and send reactions.
 - **Files:** `backend/app/main.py`, new `backend/app/protocol.py`, `tests/test_show_loop.py`, `backend/README.md`.
-- **Build:** client messages `start` (context, room), `played`, `reaction` (bit, joke, key), `pause`, `resume` (D-92; out of order is an `error`). Server messages `line`, `reaction_window` (open, closed), `pause_state`, `show_end`. Reject malformed messages without ending the show. Reactions for a closed window are logged and ignored.
+- **Build:** client messages `start` (context, room), `played`, `reaction` (bit, joke, key), `pause`, `resume` (D-92; out of order is an `error`). Server messages `line` (later got `source` and `next_text`, D-138), `reaction_window` (open, closed), `pause_state`, `show_end`. Reject malformed messages without ending the show. Reactions for a closed window are logged and ignored.
 - **Tests:** a whole show over `TestClient` with fake TTS; a late reaction doesn't change the reward; a disconnect marks the show aborted.
 - **Experiment:** none.
 

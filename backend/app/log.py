@@ -152,8 +152,8 @@ def validate(record: dict) -> None:
             raise ValueError("material.from must be 'character' or 'everyday'")
         if not isinstance(record["recycled"], bool) or not _is_int(record["seed"]):
             raise ValueError("material.recycled must be a boolean and material.seed an integer")
-        if record.get("variant", "full") not in ("full", "topic"):  # optional (D-118): absent in a D-117 log, which is "full"
-            raise ValueError("material.variant must be 'full' or 'topic'")
+        if record.get("variant", "full") not in ("full", "topic", "everyday"):  # optional (D-118, D-134): absent in a D-117 log, which is "full"
+            raise ValueError("material.variant must be 'full', 'topic' or 'everyday'")
     if event == "tonight":
         if not (isinstance(record["facts"], list) and isinstance(record["gists"], list)
                 and all(isinstance(t, str) for t in record["facts"] + record["gists"])

@@ -5,6 +5,8 @@ import { useShow, type ShowSetup, type ShowState } from "./useShow";
 import { REACTIONS, isPauseKey, keyInput, ratingFor, reactionKeyFor, type Room } from "./reactionKeys";
 import Waveform from "./Waveform";
 import TonightPanel from "./TonightPanel";
+import Lyrics from "./Lyrics";
+import RoomStrip from "./RoomStrip";
 import WriterPicker from "./WriterPicker";
 import styles from "./page.module.css";
 
@@ -12,6 +14,8 @@ import styles from "./page.module.css";
 const VENUES: [string, string][] = [["bar", "Bar"], ["company_event", "Work event"], ["showcase", "Comedy showcase"]];
 const ENERGIES: [string, string][] = [["low", "Quiet"], ["normal", "Normal"], ["high", "Lively"]];
 const AGES: [string, string][] = [["teens", "Teens"], ["young_adults", "Young adults"], ["mixed", "Mixed ages"]];
+
+const label = (options: [string, string][], value: string) => options.find(([v]) => v === value)?.[1] ?? value;
 
 const ROOMS: { value: Room; title: string; body: string }[] = [
   { value: "sim", title: "Practice", body: "A pretend audience laughs on its own. Nothing to press. Best for a first try." },
@@ -28,7 +32,7 @@ const STATUS: Record<ShowState, string> = {
 
 export default function Home() {
   const {
-    state, line, analyser, start, room, reactionWindow, pressed, flash, notice, endStatus, rating, rate, react,
+    state, lyrics, analyser, start, room, reactionWindow, pressed, flash, notice, endStatus, rating, rate, react,
     paused, togglePause, writer,
   } = useShow();
   const [setup, setSetup] = useState<ShowSetup>({
@@ -38,7 +42,9 @@ export default function Home() {
     operator: "",
     room: "sim",
     consent: false,
+    debug: false,
   });
+  const [debug, setDebug] = useState(false); // the show screen's own toggle, seeded from the setup form
   const [confirming, setConfirming] = useState(false);
   const busy = state === "connecting" || state === "speaking";
   // Display only; whether a press sends is decided in `react`. A simulated room opens windows too.
@@ -80,6 +86,7 @@ export default function Home() {
 
   const launch = () => {
     setConfirming(false);
+    setDebug(!!setup.debug);
     start(setup);
     set({ consent: false }); // consent is for one show; the next one asks again
   };
@@ -123,12 +130,59 @@ export default function Home() {
       <div className={showing ? styles.wave : styles.waveSmall} aria-hidden="true">
         <Waveform analyser={analyser} />
       </div>
-      {(state === "speaking" || status) && (
+      {busy && (
+        // Under the wave because it stops the audio. Never takes focus, like the reaction buttons, so Space can't press it.
+        <button
+          type="button"
+          tabIndex={-1}
+          className={styles.pause}
+          aria-pressed={paused}
+          aria-label={paused ? "Resume (P)" : "Pause (P)"}
+          title={paused ? "Resume (P)" : "Pause (P)"}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={togglePause}
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            {paused ? <path d="M8 5v14l11-7z" fill="currentColor" /> : <path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" />}
+          </svg>
+        </button>
+      )}
+      {busy && (
+        // A setting, not an action, so it sits in the corner. A switch, never a key: keys are reactions.
+        <button
+          type="button"
+          role="switch"
+          tabIndex={-1}
+          className={styles.modeSwitch}
+          aria-checked={debug}
+          title="Show the spoken lines (debug). Keep off for an audience."
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setDebug((d) => !d)}
+        >
+          <span className={styles.modeLabel}>Lines</span>
+          <span className={debug ? styles.trackOn : styles.track}>
+            <span className={styles.thumb} />
+          </span>
+        </button>
+      )}
+      {showing && (
+        <RoomStrip
+          items={[
+            ["Where", label(VENUES, setup.venue)],
+            ["Mood", label(ENERGIES, setup.energy)],
+            ["Ages", label(AGES, setup.age)],
+            // The model actually speaking, as the server reports it (D-136), so a show on the wrong writer is caught on screen.
+            ...(writer ? [["Writer", writer] as [string, string]] : []),
+          ]}
+        />
+      )}
+      {/* Audience mode: no line text anywhere in the page, only the wave. */}
+      {state === "speaking" && debug && <Lyrics lyrics={lyrics} />}
+      {state !== "speaking" && status && (
         <p className={styles.line} aria-live="polite">
-          {state === "speaking" ? line : status}
+          {status}
         </p>
       )}
-      {writer && state === "speaking" && <p className={styles.writer}>Writer: {writer}</p>}
       {notice && (
         <p className={styles.notice} role="alert">
           {notice}
@@ -168,17 +222,6 @@ export default function Home() {
               );
             })}
           </div>
-          {/* Never takes focus, like the reaction buttons, so Space can't press it. */}
-          <button
-            type="button"
-            tabIndex={-1}
-            className={styles.secondary}
-            aria-pressed={paused}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={togglePause}
-          >
-            {paused ? "Resume (P)" : "Pause (P)"}
-          </button>
         </section>
       ) : ratingUp ? (
         <section className={styles.panel} aria-label="Rating">
@@ -271,6 +314,11 @@ export default function Home() {
               Record the audience&apos;s sound. Tick only if they were told and said yes.
             </label>
           </section>
+
+          <label className={styles.consent}>
+            <input type="checkbox" checked={!!setup.debug} onChange={(e) => set({ debug: e.target.checked })} />
+            Show the lines (debug). Leave off for an audience: reading a joke spoils it, they should only hear it.
+          </label>
 
           {/* Closed by default; both panels still mount, so their defaults reach the setup unopened. */}
           <details className={styles.more}>

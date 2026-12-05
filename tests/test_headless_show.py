@@ -1,5 +1,6 @@
 """The headless show loop: a whole show with a simulated room and a fake voice, no browser or network."""
 import asyncio
+import re
 import pathlib
 import sys
 import time
@@ -39,7 +40,7 @@ class FakePlayer:
     def __init__(self, clock):
         self.clock = clock
 
-    async def play(self, wav, text):
+    async def play(self, wav, text, **meta):
         self.clock.t += wav_seconds(wav)
 
 
@@ -106,13 +107,53 @@ def director(seed=1):
     return EpsilonSoft(LinUCB(prior_means(ENV, "uniform")), EPSILON, len(MODES), seed=seed)
 
 
-def go(tmp_path, d=None, room="sim", ctx=CTX, source=None, safety=None, clock=None, tts=None, seed=0, **kw):
+def go(tmp_path, d=None, room="sim", ctx=CTX, source=None, safety=None, clock=None, tts=None, seed=0, player=None,
+       **kw):
     clock = clock or FakeClock()
     log = SessionLog(tmp_path)
     asyncio.run(run_show(d or director(), room, ctx, generator=FakeGenerator(), safety=safety or PassAll(),
-                         selector=UniformSelector(seed), tts=tts or FakeTTS(), player=FakePlayer(clock),
+                         selector=UniformSelector(seed), tts=tts or FakeTTS(), player=player or FakePlayer(clock),
                          source=source or SimRoom(ctx, seed), clock=clock, log=log, **kw))
     return read_session(log.path), clock
+
+
+class RejectGenerated:
+    def check(self, text, age):
+        fake = bool(re.search(r" line \d+\.\d+\.\d+$", text))
+        return SimpleNamespace(ok=not fake, reason="generated" if fake else None)
+
+
+class RecordingPlayer(FakePlayer):
+    def __init__(self, clock):
+        super().__init__(clock)
+        self.lines = []
+
+    async def play(self, wav, text, **meta):
+        self.lines.append((text, meta))
+        await super().play(wav, text)
+
+
+def test_lines_carry_their_source_and_the_next_line_of_the_same_bit(tmp_path):
+    clock = FakeClock()
+    player = RecordingPlayer(clock)
+    go(tmp_path, clock=clock, player=player, bridge_lines=["a filler"])
+    by_text = {t: m for t, m in player.lines}
+    assert all(m["source"] == "generated" for t, m in player.lines if t != "a filler")
+    assert by_text["a filler"] == {"source": "bridge"}
+    for bit in range(8):
+        meta = [m for t, m in player.lines if t.endswith(tuple(f" line {bit}.{j}.{i}" for j in range(5) for i in range(3)))]
+        assert len(meta) == 5
+        for joke, m in enumerate(meta[:-1]):
+            assert m["next_text"] is not None and f" line {bit}.{joke + 1}." in m["next_text"]
+        assert meta[-1]["next_text"] is None
+
+
+def test_a_line_from_the_bank_is_marked_bank(tmp_path):
+    from app.bank import BankGenerator
+    clock = FakeClock()
+    player = RecordingPlayer(clock)
+    go(tmp_path, clock=clock, player=player, fallback=BankGenerator(), safety=RejectGenerated())
+    assert {m["source"] for _, m in player.lines} == {"bank"}
 
 
 def kinds(rows):
@@ -215,7 +256,7 @@ def test_a_crash_mid_show_leaves_a_readable_log_ending_in_aborted(tmp_path):
     class Crashes(FakePlayer):
         n = 0
 
-        async def play(self, wav, text):
+        async def play(self, wav, text, **meta):
             Crashes.n += 1
             if Crashes.n == 12:
                 raise RuntimeError("player died")

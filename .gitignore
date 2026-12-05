@@ -256,6 +256,8 @@ data/tonight/
 
 # Exp 36 (D-121): pair pool, written bits, your ranking answers and the judge replies; headline gists and joke text
 data/dpo/
+# S2's headlines, gists, bits, labels and calibration votes (D-132, D-133): generated text, never committed
+data/dpo-s2/
 
 # Exp 40: the reviewer's answers (D-125)
 data/name_check/
