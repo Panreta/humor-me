@@ -58,7 +58,7 @@ def pump(ws, on_open=None, on_closed=None, stop=lambda m: m["type"] == "show_end
             callback = on_open if msg["state"] == "open" else on_closed
             if callback:
                 callback(msg)
-        if msg["type"] == "bit_window" and msg["state"] == "open" and on_bit:  # D-135: the whole-bit rating
+        if msg["type"] == "bit_window" and msg["state"] == "open" and on_bit:  # D-136: the whole-bit rating
             on_bit(msg)
         if stop(msg):
             return seen

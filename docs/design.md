@@ -207,7 +207,7 @@ decision problem rather than a bandit.
 
 | Signal | Granularity | Role |
 |---|---|---|
-| Operator's rating of the whole bit (0 to 3, pressed after its last line; D-135) | Per bit | **Training reward** |
+| Operator's rating of the whole bit (0 to 3, pressed after its last line; D-136) | Per bit | **Training reward** |
 | Operator's line labels (0 to 3) and, later, laugh features (occurred / duration / onset / intensity) | Per joke | Logged; feed the mid-bit next-mode guess; not the reward |
 | Laughs per minute | Per episode | Reported metric |
 | End-of-episode rating (1–5) | Per episode | Reported outcome; calibrates laugh signal |

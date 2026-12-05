@@ -11,7 +11,7 @@ export type ShowState = "idle" | "connecting" | "speaking" | "done" | "error";
 export type EndStatus = "finished" | "aborted";
 // ask: the prompt is up; saving: sent, waiting for the server; saved/skipped: done with this show.
 export type RatingState = "ask" | "saving" | "saved" | "skipped";
-// joke is null for the whole-bit rating asked after a bit's last line (D-135).
+// joke is null for the whole-bit rating asked after a bit's last line (D-136).
 export type ReactionWindow = { bit: number; joke: number | null };
 
 export type ShowSetup = {

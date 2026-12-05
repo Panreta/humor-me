@@ -1,4 +1,4 @@
-"""D-135: the training reward is one rating of the whole bit; replay and the live loop must agree on it."""
+"""D-136: the training reward is one rating of the whole bit; replay and the live loop must agree on it."""
 import asyncio
 import json
 import pathlib

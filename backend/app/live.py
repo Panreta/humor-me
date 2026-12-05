@@ -61,7 +61,7 @@ class ButtonSource:
             return None, None, timeout
 
     async def bit_label(self, bit: int, timeout: float):
-        """The window for the whole-bit rating (D-135): the same keys, the same press queue, joke None."""
+        """The window for the whole-bit rating (D-136): the same keys, the same press queue, joke None."""
         return await self.reaction(bit, None, timeout)
 
     async def bit_hold(self, bit: int, seconds: float, clock):

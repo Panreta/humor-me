@@ -203,7 +203,7 @@ def test_the_live_reward_equals_the_replayed_reward_for_the_same_log(tmp_path):
     replayed = finished_bits([rows])
     assert [e["n_labels"] for e in ends] == [4, 2, 5]
     assert [e["reward"] for e in ends] == [b["reward"] for b in replayed]
-    assert [e["reward"] for e in ends] == [1.0] * 3  # D-135: the bit rating, so a spoiled line label no longer decides
+    assert [e["reward"] for e in ends] == [1.0] * 3  # D-136: the bit rating, so a spoiled line label no longer decides
     assert len([r for r in rows if r["event"] == "reaction"]) == 15  # every label stays in the log
     assert same(load_director([rows], seed=3), online)
 

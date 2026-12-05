@@ -152,7 +152,7 @@ def test_replay_reproduces_every_greedy_mode_and_the_online_matrices(tmp_path):
         rows, _ = go(tmp_path, online, source=SimRoom(CTX, 100 + s), seed=s, explore_seed=7)
         shows.append(rows)
     rewards = {b["reward"] for b in finished_bits(shows, room="sim")}
-    assert len(rewards) >= 3  # the sim room's bit rating is a rounded level (D-135), so at most 4 values, not a constant
+    assert len(rewards) >= 3  # the sim room's bit rating is a rounded level (D-136), so at most 4 values, not a constant
     assert online.explored >= 1  # the replay covers picks that differ from the greedy mode
     decisions = {(r["session"], r["bit"]): r for rows in shows for r in rows if r["event"] == "bit_decision"}
     rebuilt = director()
@@ -176,7 +176,7 @@ def test_loop_laughs_equal_a_direct_env_run(tmp_path):
             a = d.act(obs)
             nxt, r, done, info = env.step(a)
             levels = info["levels"]
-            d.update(obs, a, int(sum(levels) / len(levels) + 0.5) / 3)  # the sim room's bit rating (D-135)
+            d.update(obs, a, int(sum(levels) / len(levels) + 0.5) / 3)  # the sim room's bit rating (D-136)
             obs, direct = nxt, direct + sum(info["levels"])
         rows, _ = go(tmp_path, director(seed=seed + 50), ctx=ctx, source=SimRoom(ctx, seed), seed=seed)
         assert sum(r["level"] for r in rows if r["event"] == "reaction") == direct

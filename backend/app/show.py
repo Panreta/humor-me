@@ -73,7 +73,7 @@ class RewardSource(Protocol):
         ...
 
     async def bit_label(self, bit: int, timeout: float) -> tuple[int | None, str | None, float]:
-        """The rating of the whole bit, asked after its last line (D-135); level None when the timeout ran out."""
+        """The rating of the whole bit, asked after its last line (D-136); level None when the timeout ran out."""
         ...
 
     async def bit_hold(self, bit: int, seconds: float, clock: Clock) -> tuple[int | None, str | None, float] | None:
@@ -380,7 +380,7 @@ async def _joke(bit, joke, plans, *, tts, player, source, clock, log, config, sp
 
 
 async def _rate_bit(bit, source, clock, log, config) -> int | None:
-    """The operator's one rating of the whole bit (D-135). Last press wins within the hold, like a line's reaction.
+    """The operator's one rating of the whole bit (D-136). Last press wins within the hold, like a line's reaction.
     None when the timeout ran out: the only way to skip, and the bit then teaches the director nothing."""
     level, key, latency = await source.bit_label(bit, config.bit_label_timeout_s)
     log.write("bit_label", bit=bit, source=source.source, level=level, key=key, latency_s=latency)
@@ -698,7 +698,7 @@ async def run_show(director, room: str, context: dict, *, generator: Generator, 
                                    gate=[p.render for p in plans[joke + 1:] if p.render], progress=progress)
                     guess = _Guess(bit + 1, mode, task, rows, fork, gen_fork, fb_fork, picked, progress, snapshot,
                                    clock.now(), reward_v1(levels) is not None)
-            # D-135: asked once the last line and its hold are over. A guessed next bit is already preparing by now, so
+            # D-136: asked once the last line and its hold are over. A guessed next bit is already preparing by now, so
             # the wait costs the show only when the guess missed or the bit was never guessed.
             level = await _rate_bit(bit, source, clock, log, config) if any(p.played for p in plans) else None
             reward = reward_v2(level)

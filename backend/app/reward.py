@@ -1,5 +1,5 @@
 """Bit reward from operator labels (docs/plans/live-loop.md, "Reward"). Labels are the record; this is derived.
-D-135: the reward is the operator's one rating of the whole bit (v2); the mean of line labels (v1) is what logs from
+D-136: the reward is the operator's one rating of the whole bit (v2); the mean of line labels (v1) is what logs from
 before it replay with."""
 from sim.env import MAX_LEVEL
 
@@ -17,5 +17,5 @@ def reward_v1(levels) -> float | None:
 
 
 def reward_v2(level: int | None) -> float | None:
-    """The bit rating (0-3) / 3, or None when no rating came before its timeout (D-135). No fallback to the line mean."""
+    """The bit rating (0-3) / 3, or None when no rating came before its timeout (D-136). No fallback to the line mean."""
     return None if level is None else level / MAX_LEVEL

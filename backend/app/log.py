@@ -31,7 +31,7 @@ EVENTS = {
     "bridge": ("bit", "text", "tts_seconds", "audio_start_at", "audio_end_at"),
     "cache": ("bits",),  # the cached bits the show could draw on, written right after show_start (D-91)
     "reaction": ("bit", "joke", "source", "level", "key", "latency_s"),
-    # The operator's one rating of the whole bit, asked after its last line (D-135); the training reward. Level null on timeout.
+    # The operator's one rating of the whole bit, asked after its last line (D-136); the training reward. Level null on timeout.
     "bit_label": ("bit", "source", "level", "key", "latency_s"),
     "gap": ("bit", "joke", "planned_hold_s", "actual_gap_s"),
     "bit_end": ("bit", "n_labels", "reward_version", "reward"),
@@ -49,8 +49,8 @@ CHOICES = {
 }
 # Optional fields: checked only when present, so a log written before they existed stays valid.
 # show_start.pick_rule (D-129): which rule chose each bit's thread; absent in a log written before it, which is "uniform".
-# show_start.audience (D-135): who rates, "self" (the user judging alone) or "room"; absent before it. bit_end.reward_from
-# (D-135): "bit_label" for the bit rating, "line_mean" for the v1 mean (a log with no bit_label).
+# show_start.audience (D-136): who rates, "self" (the user judging alone) or "room"; absent before it. bit_end.reward_from
+# (D-136): "bit_label" for the bit rating, "line_mean" for the v1 mean (a log with no bit_label).
 OPTIONAL_CHOICES = {("bridge", "kind"): ("filler", "cached"), ("show_start", "pick_rule"): ("uniform", "distinct-v1"),
                     ("show_start", "audience"): ("self", "room"), ("bit_end", "reward_from"): ("bit_label", "line_mean")}
 # Optional numbers of a `prep` row (null when the voice cannot split the render into queue and synthesis)

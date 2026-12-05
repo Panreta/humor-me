@@ -84,7 +84,7 @@ def parse(frame: dict) -> dict:
         if not isinstance(key, str) or key not in KEY_LEVELS:
             raise ProtocolError(f"key must be one of {tuple(KEY_LEVELS)}")
         return {"type": kind, "bit": _int(msg, "bit"), "joke": _int(msg, "joke"), "key": key}
-    if kind == "bit_label":  # D-135: the whole-bit rating, the same keys as a line's reaction
+    if kind == "bit_label":  # D-136: the whole-bit rating, the same keys as a line's reaction
         key = msg.get("key")
         if not isinstance(key, str) or key not in KEY_LEVELS:
             raise ProtocolError(f"key must be one of {tuple(KEY_LEVELS)}")

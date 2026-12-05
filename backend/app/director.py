@@ -1,5 +1,5 @@
 """Rebuild the director from session logs: replay every finished bit of live shows, in order, through the same
-`update` calls the show made. Reward is recomputed from the log, never read from `bit_end.reward`: the bit's `bit_label` row when it has one (D-135),
+`update` calls the show made. Reward is recomputed from the log, never read from `bit_end.reward`: the bit's `bit_label` row when it has one (D-136),
 else the v1 mean of its reaction rows (a log from before the bit rating).
 A reaction row counts toward the reward whenever it is in the log, so the live loop must not write reaction rows
 for a window that has closed."""
@@ -29,7 +29,7 @@ def joke_levels(rows: list[dict], bit: int, keep_paused: bool = False) -> list[i
 
 
 def bit_reward(rows: list[dict], bit: int, line_reward=reward_v1) -> float | None:
-    """The reward of one bit, the single place live and replay agree on (D-135). A bit with any `bit_label` row is
+    """The reward of one bit, the single place live and replay agree on (D-136). A bit with any `bit_label` row is
     rated: the last button row wins, else the last row of any source (as `joke_levels`), and a null timeout is no reward
     with no fallback to the line mean. A bit with none is an old log: `line_reward` on its line levels."""
     labels = [r for r in rows if r["event"] == "bit_label" and r["bit"] == bit]
