@@ -11,6 +11,12 @@ export type ShowState = "idle" | "connecting" | "speaking" | "done" | "error";
 export type EndStatus = "finished" | "aborted";
 // ask: the prompt is up; saving: sent, waiting for the server; saved/skipped: done with this show.
 export type RatingState = "ask" | "saving" | "saved" | "skipped";
+// Who wrote a line (D-138): generated is the only one the writer made for this show; the rest are placeholders.
+export type LineSource = "generated" | "bridge" | "bank" | "cached";
+export type Lyrics = { prev: string; current: string; next: string | null; source: LineSource };
+const NO_LYRICS: Lyrics = { prev: "", current: "", next: null, source: "generated" };
+const SOURCES: LineSource[] = ["generated", "bridge", "bank", "cached"];
+
 export type ReactionWindow = { bit: number; joke: number };
 
 export type ShowSetup = {
@@ -26,12 +32,14 @@ export type ShowSetup = {
   prompt?: string;
   distinct?: boolean;
   // What the operator approved on the pre-show panel (D-119); left out when nothing was approved.
+  // Show the lines on screen (D-138); display only, never sent to the backend.
+  debug?: boolean;
   tonight?: { facts: string[]; market: string | null; gists: string[] };
 };
 
 export function useShow() {
   const [state, setState] = useState<ShowState>("idle");
-  const [line, setLine] = useState("");
+  const [lyrics, setLyrics] = useState<Lyrics>(NO_LYRICS);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [reactionWindow, setReactionWindow] = useState<ReactionWindow | null>(null);
@@ -99,7 +107,7 @@ export function useShow() {
         analyserRef.current = node;
       }
       setAnalyser(node);
-      setLine("");
+      setLyrics(NO_LYRICS);
       setNotice("");
       setEndStatus(null);
       setRating(null);
@@ -162,7 +170,10 @@ export function useShow() {
         if (typeof event.data === "string") {
           const msg = JSON.parse(event.data);
           if (msg.type === "line") {
-            setLine(msg.text);
+            // Old servers send only `text`; a source we don't know is shown as a placeholder, not as written for the show.
+            const source: LineSource = msg.source === undefined ? "generated" : SOURCES.includes(msg.source) ? msg.source : "bank";
+            const next = typeof msg.next_text === "string" ? msg.next_text : null;
+            setLyrics((old) => ({ prev: old.current, current: msg.text, next, source }));
             setNotice("");
             setState("speaking");
           } else if (msg.type === "reaction_window") {
@@ -297,7 +308,7 @@ export function useShow() {
   }, []);
 
   return {
-    state, line, analyser, start, room, reactionWindow, pressed, flash, notice, endStatus, rating, rate, react,
+    state, lyrics, analyser, start, room, reactionWindow, pressed, flash, notice, endStatus, rating, rate, react,
     paused, togglePause,
   };
 }

@@ -18,7 +18,7 @@ RL course final project (demo Dec 8, 2026; presentation and report Dec 14).
 
 Stand-up transcripts are used **only** to learn structure, never as text the model imitates.
 
-![The operator screen mid-show: a full-width lilac-to-blue wave of the robot's voice, the line as a subtitle, and four named reaction buttons (Big laugh, Laugh, Chuckle, Silence)](reports/figures/operator-ui.png)
+![The operator screen mid-show in audience mode: a full-width lilac-to-blue wave of the robot's voice, a pause icon, the Where / Mood / Ages strip and four named reaction buttons (Big laugh, Laugh, Chuckle, Silence); no joke text](reports/figures/operator-ui.png)
 
 *The operator screen during a simulated show: the robot's voice as the wave, its line as a subtitle, and the keys the operator presses for the room's reaction.*
 

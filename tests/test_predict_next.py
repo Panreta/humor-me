@@ -473,7 +473,7 @@ class Touching(FakePlayer):
         super().__init__(voice, **kw)
         self.box = selector_box
 
-    async def play(self, wav, text):
+    async def play(self, wav, text, **meta):
         if self.box:
             self.box[0].pick(["x", "y", "z"])
         await super().play(wav, text)

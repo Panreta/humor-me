@@ -340,3 +340,8 @@ Later, during the 90k extension run:
 - **Fail loud > guess.** Lexicon and trim files stop the run on anything unseen; a human approves once.
 - **Determinism checks** (`md5sum` of outputs) made refactors safe.
 - **Don't print transcript text in tooling output**: masked shapes and counts were enough to debug most issues.
+
+## 2026-12-02 · Exp 47: `review` looked in the wrong run folder; cold writers failed the GPU check
+
+- **Symptom 1:** building the B-vs-S2 vote, `versus_records` said "run first" although the bits existed. **Cause:** `run_dir` defaults its slot seed to Exp 33's (`exp32`); Exp 47 writes with `exp47`, and `main()`'s `review` called `run_dir(exp=exp, ...)` without the seed, so `review --exp 47` would have refused too. **Caught by:** a dry run before the user voted. **Fix:** pass `seed=exp.slot_seed` in both calls.
+- **Symptom 2:** `run --exp 47 --arm A --writer S|B` stopped twice at warm-up: "not all on the GPU: Ollama does not list it", with nothing written. **Cause:** not found; it happened only when the writer started cold, and a hand-run warm-up passed (7.9 s, 100% GPU). **Caught by:** the warm-up check (D-109). **Fix (workaround):** load each writer with a short request (`keep_alive` 60m) and unload the others before its run.

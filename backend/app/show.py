@@ -54,7 +54,9 @@ class Selector(Protocol):
 
 
 class Player(Protocol):
-    async def play(self, wav: bytes, text: str) -> None: ...  # returns when the audio has finished
+    # returns when the audio has finished. `source` says who wrote the line (D-138): generated | bank | bridge | cached;
+    # `next_text` is the next line of the same bit when it is already decided, else None. Display only, never logged.
+    async def play(self, wav: bytes, text: str, source: str = "generated", next_text: str | None = None) -> None: ...
 
 
 class Clock(Protocol):
@@ -106,6 +108,7 @@ class _Plan:
     render: asyncio.Task | None = None  # the render of options[0], started ahead of its turn
     threads_lost: list[str] = field(default_factory=list)  # logged in the joke's `candidates` row
     render_timing: dict = field(default_factory=dict)  # what the render of options[0] measured; see `_render`
+    bank_from: int | None = None  # index of the first bank item in `items`, once the bank was consulted
     ready_from: float | None = None  # on a bit's first plan: when the bit was ready, until its first line is logged
 
 
@@ -292,6 +295,7 @@ def _bank_consult(plan: _Plan, bit, joke, mode, context, why: str, *, fallback, 
         # The bank is hand-checked, so only the rules run on it: no API call while the provider is failing.
         rules = getattr(safety, "check_rules", safety.check)
         start = len(plan.items)
+        plan.bank_from = start
         for text in batch.texts:
             item = _judge(rules, text, context["age"])
             item["reason"] = f"hand-checked bank: {why or 'voice failed'} ({fallback.generator_id}); rules: {item['reason']}"
@@ -344,7 +348,10 @@ async def _joke(bit, joke, plans, *, tts, player, source, clock, log, config, sp
     text = plan.items[chosen]["text"]
     await pauses.running()  # the show holds while paused, so this line's span holds no pause that began before it
     start = clock.now()
-    await player.play(wav, text)
+    from_bank = plan.generator_id.startswith("bank") or (plan.bank_from is not None and chosen >= plan.bank_from)
+    upcoming = plans[joke + 1] if joke + 1 < len(plans) else None
+    next_text = upcoming.items[upcoming.options[0][0]]["text"] if upcoming and upcoming.options else None
+    await player.play(wav, text, source="bank" if from_bank else "generated", next_text=next_text)
     end = clock.now()
     spoiled = overlaps(start, end, pauses.intervals())  # no await since `end`, so a later pause cannot be missed
     # How long the room waited after the bit was ready, because a bridge line (or a pause) was still going. Only the
@@ -440,7 +447,7 @@ async def _play_cached(e: _Cached, player, *, bit, clock, log, pauses) -> None:
     e.used = True  # before the await: a line is never said twice in a show
     await pauses.running()
     start = clock.now()
-    await player.play(e.wav, e.text)
+    await player.play(e.wav, e.text, source="cached")
     log.write("bridge", bit=bit, text=e.text, tts_seconds=e.seconds, audio_start_at=start, audio_end_at=clock.now(),
               kind="cached", source=e.source)
 
@@ -488,7 +495,7 @@ async def _bridge(prep: asyncio.Task, rendered: list, player, used: list, *, bit
         text, wav, tts_seconds = unused[0] if unused else rendered[len(used) % len(rendered)]
         used.append(text)
         start = clock.now()
-        await player.play(wav, text)
+        await player.play(wav, text, source="bridge")
         log.write("bridge", bit=bit, text=text, tts_seconds=tts_seconds, audio_start_at=start, audio_end_at=clock.now(),
                   kind="filler")
 
