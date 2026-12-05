@@ -3,10 +3,11 @@
 Next.js UI for the live show: a single operator screen.
 
 - **Voice wave**: full-width frequency bars from the robot's TTS audio, mirrored from the centre and tapered to the edges, lilac at the centre to electric blue at the edges; one solid line when silent. Its colours never depend on the comedy mode.
-- **Look**: lilac-tinted dark theme in JetBrains Mono; the joke line is a subtitle under the wave. Screenshot: [`reports/figures/operator-ui.png`](../reports/figures/operator-ui.png).
+- **Look**: lilac-tinted dark theme in JetBrains Mono; audience mode shows only the wave (D-138). Screenshots: [audience mode](../reports/figures/operator-ui.png), [debug mode](../reports/figures/operator-ui-debug.png) (the lines as synced lyrics; amber is a placeholder line).
 - **Before a show**: three numbered steps in plain words: who is in the audience (venue, mood, ages as buttons), who reacts (Practice = simulated room, Real audience = live), and the operator's name. A consent box ("Record the audience's sound. Tick only if they were told and said yes.") turns on room recording for that show only; without it nothing is recorded. A Real audience show lists the keys and asks for confirmation first, because key presses are recorded as the room's reaction. The joke writer (D-127), writing style and "avoid sounding repetitive" box (both D-129, off by default) sit under a closed "More options" box with the Tonight panel; the writer fields are hidden unless the backend uses a local writer.
 - **Tonight panel (D-119)**: shown unless the backend runs with `TONIGHT=0`. It lists the S&P 500 line (ticked), one checkbox per headline gist (all unticked), and one optional single-line input for a fact about tonight with a Check button (the safety verdict). Only what is ticked or typed goes in the `start` message as `tonight`. Hidden when the backend is off or unreachable.
-- **During a show**: the current line, a status line ("Now! How did the room react?" while a `reaction_window` is open) and four buttons (Big laugh W, Laugh K, Chuckle Space, Silence D) with the rubric meaning from the plan's "Reaction labels".
+- **Lines are hidden by default (D-138)**: the audience should hear the jokes, not read them. A checkbox in the setup form and a "Lines" switch in the show screen's top-right corner turn on debug mode: previous line greyed above, current line lit, next line greyed below, and lines that were not written for this show (filler, bank, earlier show) in amber with a legend. No key toggles it, because keys are reactions. A Where / Mood / Ages strip shows in both modes.
+- **During a show**: the current line (debug mode only), a status line ("Now! How did the room react?" while a `reaction_window` is open) and four buttons (Big laugh W, Laugh K, Chuckle Space, Silence D) with the rubric meaning from the plan's "Reaction labels".
 - **Never shown**: the director's mode (the backend doesn't send it).
 - **After a show** (finished or aborted): "How did the room rate the set?" with buttons 1 to 5 and Skip. Keys 1 to 5 work only while the prompt is up and never while typing. The rating goes over the same connection as `{type: "rating", value}`; a refusal shows as a notice and the prompt stays.
 - **Planned**: pairwise "which bit was better?" votes.
@@ -45,5 +46,6 @@ Next.js 15.5 (App Router, TypeScript, `src/` dir, ESLint, no Tailwind). Pinned t
 | `src/app/page.tsx` | Setup form, live-show confirmation, reaction buttons, global key listener |
 | `src/app/useShow.ts` | Websocket client and show state (window, highlight, notice, end status) |
 | `src/app/reactionKeys.ts` | Key mapping and the "should this key send?" rule, and the 1 to 5 rating keys |
+| `src/app/Lyrics.tsx`, `RoomStrip.tsx` | Debug-mode lyrics view with source colours; the Where / Mood / Ages strip |
 | `src/app/Waveform.tsx` | Canvas wave: mirrored, tapered, jagged bars with the lilac-to-blue gradient and a solid idle line |
 | `src/app/recorder.ts`, `public/capture.js`, `public/resampler.js` | Room recording on the mic's capture clock, resampled to 16 kHz |

@@ -22,6 +22,7 @@ main = importlib.import_module("app.main")
 ENV = ("JOKE_SOURCE", "GENERATOR", "JOKE_WRITER_PROVIDER", "JOKE_WRITER_MODEL", "OLLAMA_URL", "LLM_MODEL",
        "SAFETY_CHECK_PROVIDER", "SAFETY_CHECK_MODEL", "GEMINI_BASE_URL")
 B, A, C = "humor-qwen3-B", "qwen3:4b-instruct", "humor-qwen3-C"
+S, S2, S2E1, S2E4 = "humor-qwen3-S", "humor-qwen3-S2", "humor-qwen3-S2e1", "humor-qwen3-S2e4"
 
 
 @pytest.fixture
@@ -39,7 +40,7 @@ def local(env):
 
 
 def test_the_list_and_its_order_are_the_users():
-    assert [m for m, _ in writers.CHOICES] == [B, A, C]
+    assert [m for m, _ in writers.CHOICES] == [B, A, C, S, S2, S2E1, S2E4]
     assert writers.CHOICES[0][1].startswith("B: trained")
 
 
@@ -52,7 +53,7 @@ def test_default_is_the_env_writer_when_offered_else_b(env, named, want):
 
 def test_resolve_takes_none_a_choice_and_refuses_the_rest(env):
     assert writers.resolve(None) == writers.resolve("") == B
-    assert [writers.resolve(m) for m, _ in writers.CHOICES] == [B, A, C]
+    assert [writers.resolve(m) for m, _ in writers.CHOICES] == [B, A, C, S, S2, S2E1, S2E4]
     with pytest.raises(ValueError, match="unknown writer"):
         writers.resolve("bonsai-2:4b")
 
@@ -83,7 +84,7 @@ def test_listing_marks_what_ollama_has_and_keeps_the_order(local):
     got = writers.listing(http)
     assert urls == ["http://127.0.0.1:11434/api/tags"]
     assert got["enabled"] and got["default"] == B and "error" not in got
-    assert [(w["model"], w["installed"]) for w in got["writers"]] == [(B, True), (A, True), (C, False)]
+    assert [(w["model"], w["installed"]) for w in got["writers"]] == [(B, True), (A, True), (C, False), (S, False), (S2, False), (S2E1, False), (S2E4, False)]
 
 
 def test_an_unreachable_ollama_lists_every_writer_as_not_installed(local):
@@ -92,7 +93,7 @@ def test_an_unreachable_ollama_lists_every_writer_as_not_installed(local):
 
     got = writers.listing(down)
     assert got["enabled"] and not any(w["installed"] for w in got["writers"]) and "refused" in got["error"]
-    assert len(got["writers"]) == 3
+    assert len(got["writers"]) == len(writers.CHOICES) == 7
 
 
 def test_listing_is_off_without_a_local_writer_and_makes_no_call(env):

@@ -688,7 +688,7 @@ class FakePlayer:
     def __init__(self, voice, seconds=0.05):
         self.voice, self.seconds = voice, seconds
 
-    async def play(self, wav, text):
+    async def play(self, wav, text, **meta):
         self.voice.events.append(("start", text))
         self.voice.times[("start", text)] = time.time()
         await asyncio.sleep(self.seconds)

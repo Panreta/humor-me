@@ -1294,6 +1294,8 @@ Does telling the writer what the show already used (gen-v6) plus playing the mos
 
 ## Everyday topics on the bits with no headline (Exp 47)
 
+![Exp 47: hardware jokes without and with an everyday topic per writer, and the blind pairs](../reports/figures/decision-plot/exp47-topics.png)
+
 Decision: [D-134](agent/decisions-detail.md#d-134). Raw: `reports/metrics/material_everyday.json` (S2), `material_everyday_B.json`, `material_everyday_S.json`, `material_everyday_B_vs_S2.json`. Code: `sim/material.py --exp 47`. Setup: tonight fetch 2026-11-30 pinned, 5 shows of 8 bits (40 slots). Arm A is the live path (headline on bits 2 and 6, no topic elsewhere); arm E adds an everyday topic to the other six. Each writer (B, S, S2) ran the same slots. No `audience.yaml` value is involved.
 
 **Answer: adopt everyday topics for B; keep them off for S; S2 does not replace B.** The switch is not yet on by default.

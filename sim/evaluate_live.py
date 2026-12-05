@@ -39,7 +39,7 @@ from app.tts import wav_seconds  # noqa: E402
 class RealTimePlayer:
     """Plays in real time: sleeps the audio's length, so the show runs at the pace a room would hear."""
 
-    async def play(self, wav: bytes, text: str) -> None:
+    async def play(self, wav: bytes, text: str, **meta) -> None:
         await asyncio.sleep(wav_seconds(wav))
 
 

@@ -1964,6 +1964,10 @@ Decided by the user, 2026-11-28, after Exp 38. The list, its order and the defau
 
 **Pre-merge review (Opus).** The first build validated `writer` in the start message but dropped it twice, in `protocol.parse` and in `make_stack`, so every show would have run the default whatever the operator picked. Its tests caught both but never ran: they were run with the root venv, which has no FastAPI, so the file skipped. Fixed and run with `backend/.venv` (dev-log).
 
+**Addendum (2026-12-02): S, S2 and S2's two epoch variants join the list.** The user asked to try every trained writer in a practice show, and to keep all four. Added after C, in this order: `humor-qwen3-S` (B's SFT step, D-126), `humor-qwen3-S2` (D-132), `humor-qwen3-S2e1` and `humor-qwen3-S2e4` (S2's 1- and 4-epoch checkpoints, Exp 44). B stays the default and first. The labels say what the bench found: S2 repeats openers about as often as S (Exp 44, 35% against 38%, interval -20 to +15 points), and the 4-epoch variant repeats the most (46%). A practice show's simulated laughs do not read the joke text, so trying them there shows the openers but measures nothing. Judgment call, not measured: offering the test variants to the operator at all, and the label wording.
+
+**Label update (2026-12-04, before merge).** S is no longer compared with the S2 writers (different training data, the user's call, D-132 addendum), so the S2 label no longer quotes S. S2e1 is the S2 version in use (lowest held-out loss, #105), so its label says so instead of "test version". "Epoch" is written as "round" for the operator. B stays first and the default until the D-139 ranking (the user, 2026-12-04). Judgment call, not measured.
+
 ## <a id="d-128"></a>D-128 · 2026-11-28 — The tonight name check keeps gists whose names are allowed: Haiku types each flagged word (Exp 42) (user)
 Decided by the user, 2026-11-28 (the plan; the bars below are the plan's proposals, which the user confirms before the rescue runs on real data). Shipped **off**: `TONIGHT_RESCUE=1` turns it on, and the adoption PR flips the default only after the hand check passes.
 
@@ -2215,6 +2219,17 @@ Paired over the 30 prompts (bootstrap 95%): `prompt_on_base` +3 points (-17 to +
 
 **Outcome.** No change to the live prompt (gen-v5 stays; it costs nothing and is not worse). Connection work by prompt wording stops on qwen3. If the remaining third matters, it needs a measure first: no judge is trusted on qwen3 (Exp 46), so D-131's structure term would need a code measure or the user's labels as the reward check. **Limits:** one rater, 30 prompts; a gain under about 20 points either way cannot be seen; the heard-once rule is stricter than Exp 46's (80% one bit there, on base gen-v5 training threads); gen-v4 still asks for tags and a callback, so this compares two connection asks, not ask against none.
 
+## <a id="d-138"></a>D-138 · 2026-12-04 — Lines are hidden from the audience by default; a debug mode shows them like synced lyrics, placeholders in another colour (user, light log)
+
+**Feedback (2026-12-04).** Professor A wants the spoken line shown like song lyrics (current line lit, previous and next greyed) and placeholder lines in a different colour so a debug run tells them apart. Professor B says the audience should not read the jokes: reading kills them compared with hearing them.
+
+**Choice.** Two display modes. Audience mode (default) shows no line text, only the wave. Debug mode shows previous / current / next, with a source label and legend. Picked by a checkbox in the setup form ("Show the lines (debug)", off) and a clickable toggle on the show screen; no keyboard key, because keys are reactions. A Where / Mood / Ages strip shows in both modes. The `line` websocket message gains `source` (`generated`, `bridge`, `bank`, `cached`) and `next_text` (next line of the same bit when already decided, else null). Both are additive; display only, nothing new is logged.
+
+**Why.** One toggle resolves both professors without choosing between them.
+
+**Judgment call, not measured.** Not measured: the colours, the three-line layout and the source names. `next_text` can differ from what plays if that line later fails to render or falls to the bank.
+
+**Layout follow-up (the user, 2026-12-04, before merge).** Pause and the debug button competed for attention under the reaction keys. Pause is now a round icon right under the wave (it stops the audio; tooltip and screen-reader label "Pause (P)" / "Resume (P)"), and debug is a small "Lines" switch in the top-right corner (a setting, not an action). Neither takes focus or a key. Judgment call, not measured.
 
 ## <a id="d-139"></a>D-139 · 2026-12-04 — Drop all human votes; compare S2e1 with every writer by code metrics and a Claude-judge tournament (Exp 49) (user)
 Decided by the user, 2026-12-04. The user wants to see how S2e1 (`humor-qwen3-S2e1`) compares with the other writers **without voting**. Two measures replace the votes. **Both are reported results, not adoption gates**: no number here selects, adopts or rejects a writer. The demo writer is the user's judgment call, informed by them. Everything below is fixed before any bit or judge answer for it exists.
