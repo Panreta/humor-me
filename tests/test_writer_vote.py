@@ -90,3 +90,20 @@ def test_score_merges_both_versions_sheets_and_reads_flipped_labels(tmp_path):
     r = wv.score([tmp_path / "a.csv", tmp_path / "b.csv"], key)
     assert r["raters"] == 4 and (r["S2e1D2_wins"], r["B_wins"]) == (3, 1)
     assert not wv.on_topic(["a 50 percent chance"]) and wv.on_topic(["percentage of nothing"])
+
+
+def test_repeat_names_keep_the_earliest_entry_across_both_sheets_and_blank_names_never_merge(tmp_path):
+    cols = ["Timestamp", "Your name (optional)"] + [wv.COLUMN.format(n=k) for k in range(1, 13)]
+    def sheet(path, rows):
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, cols)
+            w.writeheader()
+            for ts, name, ans in rows:
+                w.writerow({"Timestamp": ts, "Your name (optional)": name, wv.COLUMN.format(n=1): ans})
+    sheet(tmp_path / "a.csv", [("12/5/2026 15:00:00", "  Sam  Lee", "Bit 2"), ("12/5/2026 15:01:00", "", "Bit 1")])
+    sheet(tmp_path / "b.csv", [("12/5/2026 14:00:00", "sam lee", "Bit A"), ("12/5/2026 15:02:00", "", "Bit 1")])
+    key = {"bar": 0.6, "min_votes": 1, "pairs": [{"pair": n, "side1": "S2e1D2", "side2": "B"} for n in range(1, 13)]}
+    r = wv.score([tmp_path / "a.csv", tmp_path / "b.csv"], key)
+    # Sam's earlier entry is version B's "Bit A" (side2, B); the later "Bit 2" in A is dropped; both blank names count
+    assert r["raters"] == 3 and r["repeats_dropped"] == 1 and (r["S2e1D2_wins"], r["B_wins"]) == (2, 1)
+    assert "sam" not in json.dumps(r).lower() and "repeat entries dropped" in wv.table(r)

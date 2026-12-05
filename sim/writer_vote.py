@@ -12,6 +12,7 @@ Usage (laptop):
 """
 import argparse
 import csv
+import datetime
 import hashlib
 import json
 import math
@@ -111,13 +112,43 @@ def make(root: pathlib.Path, prompts: list[dict], out=print, forms: pathlib.Path
 
 # --- the numbers ---------------------------------------------------------------------------------------------------------
 
-def read_answers(csv_paths, n_pairs: int) -> list[dict[int, str]]:
-    """One dict per response row (pair -> choice), files in the order given (one per form version). Blank answers are left out."""
+def name_key(row: dict) -> str:
+    """The optional name, normalised (case, spaces), or "" when blank or the column is missing. Any column with "name" in
+    its header counts, so the editor's exact wording doesn't matter."""
+    col = next((c for c in row if c and "name" in c.lower() and not c.startswith("Pair ")), None)
+    return " ".join((row.get(col) or "").split()).casefold() if col else ""
+
+
+def stamp(row: dict) -> datetime.datetime | None:
+    try:
+        return datetime.datetime.strptime((row.get("Timestamp") or "").strip(), "%m/%d/%Y %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def responses(csv_paths, n_pairs: int) -> tuple[list[dict[int, str]], int]:
+    """One dict per person (pair -> choice) and how many repeat entries were dropped. A name seen before, in either
+    version's sheet, keeps only its earliest entry (D-142); blank names are never merged. Blank answers are left out.
+    Names stay in the sheets: nothing here returns them."""
     rows = []
     for path in [csv_paths] if isinstance(csv_paths, (str, pathlib.Path)) else csv_paths:
         with open(path, newline="", encoding="utf-8-sig") as f:
             rows += list(csv.DictReader(f))
-    return [{n: r[COLUMN.format(n=n)].strip() for n in range(1, n_pairs + 1) if (r.get(COLUMN.format(n=n)) or "").strip()} for r in rows]
+    if all(stamp(r) for r in rows):
+        rows.sort(key=stamp)  # stable: file order breaks ties
+    seen, kept = set(), []
+    for r in rows:
+        k = name_key(r)
+        if k and k in seen:
+            continue
+        seen.add(k) if k else None
+        kept.append(r)
+    answers = [{n: r[COLUMN.format(n=n)].strip() for n in range(1, n_pairs + 1) if (r.get(COLUMN.format(n=n)) or "").strip()} for r in kept]
+    return answers, len(rows) - len(kept)
+
+
+def read_answers(csv_paths, n_pairs: int) -> list[dict[int, str]]:
+    return responses(csv_paths, n_pairs)[0]
 
 
 def p_meets_bar(p: float, n: int, bar: float = BAR) -> float:
@@ -128,7 +159,7 @@ def p_meets_bar(p: float, n: int, bar: float = BAR) -> float:
 
 def score(csv_paths, key: dict) -> dict:
     pairs = {p["pair"]: p for p in key["pairs"]}
-    raters = read_answers(csv_paths, len(pairs))
+    raters, dropped = responses(csv_paths, len(pairs))
     wins = losses = ties = 0
     per_rater = []
     for ans in raters:
@@ -155,7 +186,7 @@ def score(csv_paths, key: dict) -> dict:
             "S2e1D2_share": round(share, 4) if share is not None else None, "ci95": [round(x, 4) for x in wilson(wins, n)] if n else None,
             "bar": key["bar"], "min_votes": key["min_votes"], "verdict": verdict,
             "raters_leaning": {"S2e1D2": raters_lean[0], "B": raters_lean[1], "even": len(per_rater) - sum(raters_lean)},
-            "per_rater": per_rater, "pairs": len(pairs),
+            "per_rater": per_rater, "pairs": len(pairs), "repeats_dropped": dropped,
             "note": "Votes from one person are alike, so the interval treats them as independent and is too narrow; read raters_leaning beside it."}
 
 
@@ -179,7 +210,7 @@ def table(r: dict) -> str:
     ci = "n/a" if not r["ci95"] else f"{r['ci95'][0]:.0%} to {r['ci95'][1]:.0%}"
     share = "n/a" if r["S2e1D2_share"] is None else f"{r['S2e1D2_share']:.0%}"
     lean = r["raters_leaning"]
-    return (f"{r['raters']} people, {r['votes']} votes: S2e1D2 {r['S2e1D2_wins']}, B {r['B_wins']}, equal {r['equal']}.\n"
+    return (f"{r['raters']} people ({r.get('repeats_dropped', 0)} repeat entries dropped), {r['votes']} votes: S2e1D2 {r['S2e1D2_wins']}, B {r['B_wins']}, equal {r['equal']}.\n"
             f"S2e1D2's share of decided votes: {share} (95% Wilson {ci}); bar {r['bar']:.0%} of at least {r['min_votes']} decided votes.\n"
             f"People leaning S2e1D2 / B / even: {lean['S2e1D2']} / {lean['B']} / {lean['even']}.\n"
             f"Verdict: {r['verdict']}.")
