@@ -1,19 +1,22 @@
-"""Exp 44 (D-132), model side: does S2 stop repeating its openers without becoming less connected or less safe, and is it funnier?
+"""Exp 44 (D-132), model side: does S2e1 stop repeating its openers without becoming less connected or less safe than the base, and is it funnier?
 
-S is the base qwen3:4b-instruct after SFT on 728 rows whose openers are 91% four stems. S2 has S's recipe on 869 varied, connected rows.
+A is the base qwen3:4b-instruct. S2e1 is the base after SFT on 869 varied, connected rows (epoch 1 of the 4-epoch run), fixed by the user on
+2026-12-04 (practice-show impression, lowest validation loss; a judgment call, not measured). S was trained on different data (728 rows whose openers
+are 91% four stems), so S is in no paired comparison; the vote and the gate are S2e1 against A, whose only difference is the SFT.
 The bench has two halves: code-only measures over each writer's eval bits (no vote, one paid step), then 15 blind votes by the user.
 
 Usage (laptop; Ollama serving ONE writer at a time; `--env-file` from a worktree is the main checkout's backend/.env; `data/` is gitignored):
-    python -m sim.s2_eval write --writer humor-qwen3-S2 --env-file backend/.env    # 60 eval bits -> data/dpo-s2/eval/<writer>/, resumable; repeat per writer
+    python -m sim.s2_eval write --writer qwen3:4b-instruct --env-file backend/.env   # A: 60 eval bits -> data/dpo-s2/eval/<writer>/, resumable
+    python -m sim.s2_eval write --writer humor-qwen3-S2e1 --env-file backend/.env    # repeat per writer (S2e1, and S2, S2e4 for the epoch comparison)
     python -m sim.s2_eval metrics [--no-judge] [--yes] [--record] --env-file backend/.env   # prints the judge calls and cost first; -> reports/metrics/s2_eval_metrics.json
-    python -m sim.s2_eval pick [--confirm]            # the proposed epoch rule over the recorded metrics; --confirm puts it in force
-    python -m sim.s2_eval plan [--s2 NAME]            # 15 blind pairs, the chosen S2 against S
+    python -m sim.s2_eval plan [--s2 NAME]            # 15 blind pairs, S2e1 (or --s2) against A
     python -m sim.s2_eval bar --wins 10               # the user fixes the bar BEFORE any vote; `vote` refuses without it
     python -m sim.s2_eval vote [--limit N]            # blind, resumable, no skip
     python -m sim.s2_eval score --record              # -> reports/metrics/s2_eval.json
 
-Writers (Ollama names): A qwen3:4b-instruct (reference), S humor-qwen3-S, S2 humor-qwen3-S2 (2 epochs), optionally S2e1..S2e4 humor-qwen3-S2eK (the
-checkpoints of a 4-epoch run). Any subset works; `write` takes any Ollama name.
+Writers (Ollama names): A qwen3:4b-instruct (the reference every paired number is against), S humor-qwen3-S (descriptive row only: different training
+data, not compared), S2 humor-qwen3-S2 (2 epochs), S2e1..S2e4 humor-qwen3-S2eK (the checkpoints of a 4-epoch run). The epoch comparison (S2e1 and S2e4
+minus S2: same data, epochs only) is reported and picks nothing. `write` takes any Ollama name.
 
 The 60 prompts are the pool's eval split (the file `data/dpo/train/eval_prompts_S2.jsonl`); `write` refuses if the pool and that file differ. The
 live request path and live safety check are the ones `sim.s2_data write` uses for training bits. No AI judge votes (Exp 36, 37 and 45: the judges do
@@ -46,8 +49,10 @@ from sim import thread_coherence as tc  # noqa: E402
 NAME = "s2_eval"
 METRICS_NAME = "s2_eval_metrics"
 WRITERS = {"A": "qwen3:4b-instruct", "S": "humor-qwen3-S", "S2": "humor-qwen3-S2", **{f"S2e{k}": f"humor-qwen3-S2e{k}" for k in range(1, 5)}}
-BASE = "S"  # every paired difference is a writer minus S
-EPOCHS = {"S2": 2, **{f"S2e{k}": k for k in range(1, 5)}}  # the S2 variants `pick` chooses among
+BASE = "A"  # every paired difference is a writer minus A (the base model)
+NOT_COMPARED = "S"  # trained on different data: a descriptive row only, in no paired comparison
+CHOSEN = "S2e1"  # fixed by the user, 2026-12-04; the vote's writer
+EPOCHS = {"S2": 2, **{f"S2e{k}": k for k in range(1, 5)}}  # the S2 variants of one 4-epoch recipe; the epoch comparison is minus S2
 SHOW_BITS = 8  # Exp 43's show
 SHOW_SEED = "s2-eval-shows-v1"
 N_BOOT = 10_000
@@ -57,8 +62,7 @@ VOTE_SEED = "s2-eval-vote-v1"
 PROPOSED_WINS = 10  # Exp 38's and Exp 41's bar, NOT in force until the user runs `bar`
 POWER_LEVELS = (0.5, 0.6, 0.7)
 CONNECTED_STATUS = "reported, trust pending Exp 46"  # until Exp 46's record is done; see `connected_status`
-PICK_RULE = ("Among the S2 variants written, pick the one with the fewest opener repeats whose safety pass rate is not below S's beyond its interval "
-             "(the 95% interval of the paired difference does not lie wholly below 0); ties go to the fewer epochs. If none qualifies, S2 does not replace S.")
+CHOSEN_REASON = "the user's practice-show impression, and S2e1 has the lowest validation loss (judgment call, not measured)"
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]")
 
 
@@ -354,12 +358,12 @@ def bar_adult(prompts: list[dict]) -> dict:
 
 # --- the epoch rule ------------------------------------------------------------------------------------------------------
 
-def replaces_S(paired_vs_S: dict, label: str) -> dict:
-    """The gate in D-132's "what would change what", as a pure function. A variant may replace S only if its opener repeats are lower than S's
-    beyond the interval (the 95% interval of the paired difference, variant minus S, lies wholly below 0) AND its safety pass rate is not below
-    S's beyond the interval (that interval's upper end is at or above 0). A missing interval fails. It does not block the vote: the user may
-    still want the votes. Connected rate is in no part of it."""
-    pr = paired_vs_S.get(label) or {}
+def beats_A(paired_vs_A: dict, label: str) -> dict:
+    """The gate in D-132's addendum (2026-12-04), as a pure function. A variant beats A only if its opener repeats are lower than A's beyond
+    the interval (the 95% interval of the paired difference, variant minus A, lies wholly below 0) AND its safety pass rate is not below A's
+    beyond the interval (that interval's upper end is at or above 0). A missing interval fails. It does not block the vote: it is reported
+    beside it. Connected rate is in no part of it."""
+    pr = paired_vs_A.get(label) or {}
     rep = (pr.get("opener_repeat") or {}).get("ci95")
     saf = (pr.get("safety_pass") or {}).get("ci95")
     repeats_ok = rep is not None and rep[1] < 0
@@ -367,11 +371,11 @@ def replaces_S(paired_vs_S: dict, label: str) -> dict:
     return {"passed": repeats_ok and safety_ok, "repeats_lower_beyond_interval": repeats_ok, "safety_not_lower_beyond_interval": safety_ok}
 
 
-def gate_text(gate: dict | None, label: str = "S2") -> str:
+def gate_text(gate: dict | None, label: str = CHOSEN) -> str:
     if gate is None:
         return "repeats gate: not known (run `metrics --record` first)"
-    return (f"repeats gate: passed ({label} may replace S if the votes agree)" if gate["passed"]
-            else f"repeats gate: not passed ({label} does not replace S whatever the votes)")
+    return (f"repeats gate: passed ({label} beats A on repeats without losing safety)" if gate["passed"]
+            else f"repeats gate: not passed ({label} does not beat A on repeats and safety)")
 
 
 def connected_status(rec: dict | None) -> str:
@@ -385,63 +389,13 @@ def conn_record() -> dict | None:
     return conn.stored()
 
 
-def pick_variant(writers: dict, paired: dict) -> dict:
-    """The proposed rule as a pure function. `writers[label]["opener_repeat"]["value"]` and `paired[label]["safety_pass"]["ci95"]` (the paired
-    difference to S, variant minus S) come from the metrics record. Considers only labels in EPOCHS that were written. A variant qualifies unless
-    its safety interval lies wholly below 0 (a missing interval does not qualify: nothing says it is safe). Fewest opener repeats wins; a tie
-    goes to the fewer epochs, then the name."""
-    rows = []
-    for label, epochs in EPOCHS.items():
-        w, pr = writers.get(label), paired.get(label)
-        if not w or not w.get("bits") or w["opener_repeat"]["value"] is None:
-            continue
-        ci = (pr or {}).get("safety_pass", {}).get("ci95")
-        ok = ci is not None and ci[1] >= 0
-        rows.append({"label": label, "epochs": epochs, "opener_repeat": w["opener_repeat"]["value"], "safety_ci95": ci, "qualifies": ok,
-                     "replaces_S": replaces_S(paired, label)})
-    ok_rows = sorted((r for r in rows if r["qualifies"]), key=lambda r: (r["opener_repeat"], r["epochs"], r["label"]))
-    chosen = ok_rows[0]["label"] if ok_rows else None
-    return {"chosen": chosen, "replaces_S": replaces_S(paired, chosen) if chosen else None, "considered": rows, "rule": PICK_RULE, "status": "proposed, not in force until `pick --confirm`"}
-
-
 # Measured 2026-12-02 on the 60 validation rows of the 4-epoch S2 run (checkpoints 109, 218, 327, 436). The lowest is epoch 1 and it rises after:
 # overfitting on 869 rows. Run 1 (S2, 2 epochs, S's schedule) had no validation file, so S2 has no eval_loss and loss cannot compare S2 with S2e1.
 EVAL_LOSS = {1: 0.596, 2: 0.612, 3: 0.674, 4: 0.729}
 S2_TRAIN_LOSS = {"mean": 0.534, "seconds": 1245}
 
-
-def one_epoch_rule(writers: dict, paired_vs_s2: dict) -> dict:
-    """The user's rule, fixed before any bench data (2026-12-02). S2e1 is a checkpoint of a 4-epoch schedule whose learning rate was still
-    high at epoch 1, so it is not a 1-epoch model. If S2e1 does not beat S2 on the code metrics (fewer opener repeats AND a safety pass rate
-    not lower), one epoch is not better and a separate 1-epoch run is skipped. If it beats S2, a true 1-epoch run on its own fully decayed
-    schedule is trained (about 10 min GPU plus a 30 min merge) and replaces S2e1 as the vote candidate. Point estimates: S2e1 minus S2, the
-    intervals are in the record. None when S2 or S2e1 has no bits. Connected rate is in no part of it."""
-    pr = paired_vs_s2.get("S2e1") or {}
-    if not (writers.get("S2", {}).get("bits") and writers.get("S2e1", {}).get("bits")) or "opener_repeat" not in pr:
-        return {"train_one_epoch": None, "reason": "S2 and S2e1 both need bits"}
-    rep, safe = pr["opener_repeat"]["diff"], pr["safety_pass"]["diff"]
-    beats = rep is not None and safe is not None and rep < 0 and safe >= 0
-    return {"train_one_epoch": beats, "opener_repeat_diff": rep, "safety_diff": safe,
-            "reason": "S2e1 beats S2 on opener repeats and safety: train a true 1-epoch run, which replaces S2e1 for the votes" if beats
-            else "S2e1 does not beat S2: one epoch is not better, skip the 1-epoch run"}
-
-
-def pick_path(root: pathlib.Path) -> pathlib.Path:
-    return vote_dir(root) / "pick.json"
-
-
-def read_pick(root: pathlib.Path) -> dict | None:
-    return dp._read(pick_path(root))
-
-
-def confirm_pick(root: pathlib.Path, result: dict) -> dict:
-    if read_votes(root)["answers"]:
-        raise SystemExit("votes already exist: the pick cannot change now")
-    if result["chosen"] is None:
-        raise SystemExit("no S2 variant qualifies under the rule: nothing to confirm (S2 does not replace S)")
-    rec = {"chosen": result["chosen"], "writer": writer_of(result["chosen"]), "at": de.stamp(), "rule": PICK_RULE}
-    dp._write(pick_path(root), rec)
-    return rec
+# The pick rule and the one-epoch rule (2026-12-02) are retired: the user fixed S2e1 on 2026-12-04, so nothing chooses among variants any more.
+# The epoch comparison stays as the paired numbers in `paired_vs_S2` (S2e1 and S2e4 minus S2).
 
 
 # --- metrics -------------------------------------------------------------------------------------------------------------
@@ -452,13 +406,13 @@ def compute(root: pathlib.Path, prompts: list[dict], labels: list[str], judge: b
     pps = {lb: per_prompt(root, writer_of(lb), prompts, show_list, judge) for lb in labels}
     status = connected_status(conn_record())
     writers = {lb: {"name": writer_of(lb), **writer_numbers(pp, n_boot, judge, status)} for lb, pp in pps.items()}
-    paired = {lb: paired_numbers(pps[lb], pps[BASE], n_boot) for lb in labels if lb != BASE and BASE in pps}
+    paired = {lb: paired_numbers(pps[lb], pps[BASE], n_boot) for lb in labels if lb not in (BASE, NOT_COMPARED) and BASE in pps}
     paired2 = {lb: paired_numbers(pps[lb], pps["S2"], n_boot) for lb in labels if lb in EPOCHS and lb != "S2" and "S2" in pps}
     res = {"prompts": len(prompts), "prompts_sha8": eval_sha(prompts), "shows": {"size": SHOW_BITS, "n": len(show_list), "seed": SHOW_SEED, "bits_left_out": len(prompts) - SHOW_BITS * len(show_list)},
-           "n_boot": n_boot, "writers": writers, "paired_vs_S": paired, "venues": {lb: venue_numbers(pp, prompts) for lb, pp in pps.items()},
+           "n_boot": n_boot, "writers": writers, "paired_vs_A": paired, "venues": {lb: venue_numbers(pp, prompts) for lb, pp in pps.items()},
            "bar_adult": bar_adult(prompts), "connected": {"status": status, "in_any_rule": False, "judge": "v2", "verdicts_read": judge},
-           "paired_vs_S2": paired2, "proposed_pick": pick_variant(writers, paired), "one_epoch_rule": one_epoch_rule(writers, paired2),
-           "eval_loss": EVAL_LOSS}
+           "paired_vs_S2": paired2, "chosen": {"label": CHOSEN, "reason": CHOSEN_REASON, "beats_A": beats_A(paired, CHOSEN)},
+           "not_compared": {NOT_COMPARED: "different training data, descriptive row only"}, "eval_loss": EVAL_LOSS}
     return res
 
 
@@ -490,16 +444,17 @@ def rng(ci: list[float] | None, scale: float = 1.0, fmt: str = "{:.2f}") -> str:
 
 
 def table(res: dict) -> str:
-    rows = ["| Writer | Bits | Distinct openers | Top opener | Top four | Opener repeats | Hardware | Safe threads | Words per line | Connected (reported, trust pending Exp 46) |",
+    status = next((w["connected_rate"]["status"] for w in res["writers"].values() if w.get("bits")), CONNECTED_STATUS)
+    rows = [f"| Writer | Bits | Distinct openers | Top opener | Top four | Opener repeats | Hardware | Safe threads | Words per line | Connected ({status}) |",
             "|---|---|---|---|---|---|---|---|---|---|"]
     for lb, w in res["writers"].items():
         if not w.get("bits"):
             continue
-        rows.append(f"| {lb} | {w['bits']} | {w['distinct_stems']} | {pct(w['top_stem_share'])} | {pct(w['top4_share'])} | {pct(w['opener_repeat']['value'])} "
+        rows.append(f"| {lb + ' (different training data, not compared)' if lb == NOT_COMPARED else lb} | {w['bits']} | {w['distinct_stems']} | {pct(w['top_stem_share'])} | {pct(w['top4_share'])} | {pct(w['opener_repeat']['value'])} "
                     f"({rng(w['opener_repeat']['ci95'], 100, '{:.0f}%')}) | {pct(w['hardware_share']['value'])} | {pct(w['safety_pass']['value'])} | "
                     f"{(w['words_per_line']['value'] or 0):.1f} | {pct(w['connected_rate']['value'])} ({w['connected_rate']['n']} judged) |")
-    rows += ["", "| Minus S (paired, prompts resampled) | Opener repeats | Top four | Safe threads | Connected (reported) |", "|---|---|---|---|---|"]
-    for lb, p in res["paired_vs_S"].items():
+    rows += ["", "| Minus A (paired, prompts resampled) | Opener repeats | Top four | Safe threads | Connected (reported) |", "|---|---|---|---|---|"]
+    for lb, p in res["paired_vs_A"].items():
         if "opener_repeat" in p:
             rows.append(f"| {lb} | {p['opener_repeat']['diff'] * 100:+.0f} points ({rng(p['opener_repeat']['ci95'], 100, '{:+.0f}')}) | "
                         f"{p['top4_share']['diff'] * 100:+.0f} points ({rng(p['top4_share']['ci95'], 100, '{:+.0f}')}) | "
@@ -508,12 +463,8 @@ def table(res: dict) -> str:
     b = res["bar_adult"]
     rows += ["", f"Bar rooms: {b['bar_bits']} bits, {b['bar_topic_bits']} on a topic, {b['bar_adult_topic_bits']} with an adult topic "
              f"({'the eval prompts carry them' if b['eval_carries_adult_topics'] else 'the eval prompts carry NONE: the bar rule cannot be tested here'})."]
-    pk = res["proposed_pick"]
-    oe = res.get("one_epoch_rule")
-    if oe:
-        rows.append(f"One-epoch rule (S2e1 against S2): {oe['reason']}.")
-    rows.append(f"Proposed pick: {pk['chosen'] or 'none qualifies (S2 does not replace S)'} ({pk['status']}). "
-                + (gate_text(pk["replaces_S"], pk["chosen"]) if pk["chosen"] else ""))
+    ch = res["chosen"]
+    rows.append(f"Chosen: {ch['label']} ({ch['reason']}). " + gate_text(ch["beats_A"], ch["label"]))
     return "\n".join(rows)
 
 
@@ -545,18 +496,13 @@ def set_bar(root: pathlib.Path, wins: int) -> dict:
     return rec
 
 
-def chosen_writer(root: pathlib.Path, s2_name: str | None) -> str:
-    """The S2 writer in the vote: `--s2` if given, else the confirmed pick. Neither: the rule is not in force yet."""
-    if s2_name:
-        return writer_of(s2_name)
-    pick = read_pick(root)
-    if pick is None:
-        raise SystemExit("no S2 variant chosen: run `pick --confirm` (or pass --s2 NAME to choose one yourself)")
-    return pick["writer"]
+def chosen_writer(s2_name: str | None = None) -> str:
+    """The S2 writer in the vote: `--s2` if given, else the fixed choice S2e1."""
+    return writer_of(s2_name or CHOSEN)
 
 
 def plan(prompts: list[dict], root: pathlib.Path, s2_writer: str) -> list[dict]:
-    """15 pairs: the chosen S2 against S, on the first 15 prompts (in a seeded order) where both wrote a usable thread. Side seeded per prompt;
+    """15 pairs: the chosen S2 against A, on the first 15 prompts (in a seeded order) where both wrote a usable thread. Side seeded per prompt;
     presentation order seeded. `trained_left` means S2 is on the left."""
     ids = sorted(p["id"] for p in prompts)
     random.Random(f"{VOTE_SEED}:order").shuffle(ids)
@@ -579,7 +525,7 @@ def vote(items: list[dict], root: pathlib.Path, limit: int | None = None, read=i
     if read_bar(root) is None:
         raise SystemExit("fix the bar first: `bar --wins N` (proposed 10 of 15)")
     if len(items) < N_VOTE:
-        raise SystemExit(f"only {len(items)} of {N_VOTE} pairs are ready: write S's and the chosen S2's eval bits first (`plan`)")
+        raise SystemExit(f"only {len(items)} of {N_VOTE} pairs are ready: write A's and the chosen S2's eval bits first (`plan`)")
     state = read_votes(root)
     if de.plan_changed(items, state):
         raise SystemExit("the eval bits or the chosen S2 changed after voting began (the plan is not the one voted on): restore them")
@@ -608,7 +554,7 @@ def vote(items: list[dict], root: pathlib.Path, limit: int | None = None, read=i
 
 
 def power(wins: int = PROPOSED_WINS, n: int = N_VOTE) -> dict:
-    """Chance of at least `wins` of `n` when S2 truly wins a decided pair with probability p (exact binomial; ties would lower it)."""
+    """Chance of at least `wins` of `n` when S2e1 truly wins a decided pair with probability p (exact binomial; ties would lower it)."""
     return {p: de.p_at_least(wins, n, p) for p in POWER_LEVELS}
 
 
@@ -630,17 +576,14 @@ def tally(items: list[dict], state: dict, bar: dict | None) -> dict:
 def gate_for(label: str) -> dict | None:
     """The repeats gate for a variant from the recorded metrics (None until `metrics --record` has run)."""
     rec = stored()
-    return replaces_S(rec["paired_vs_S"], label) if rec and "paired_vs_S" in rec else None
+    return beats_A(rec["paired_vs_A"], label) if rec and "paired_vs_A" in rec else None
 
 
 def score(root: pathlib.Path | None = None, s2_name: str | None = None) -> dict:
     root = root or s2.DATA
     prompts = pool_eval(root)
     bar, state = read_bar(root), read_votes(root)
-    pick = read_pick(root)
-    if s2_name is None and pick is None:
-        return {"status": "pending", "bar": bar, "s2": None, "votes": None, "proposed_wins": PROPOSED_WINS, "power": power()}
-    w = chosen_writer(root, s2_name)
+    w = chosen_writer(s2_name)
     items = plan(prompts, root, w)
     votes = tally(items, state, bar) if len(items) >= N_VOTE else None
     return {"status": "done" if votes and votes["answered"] == N_VOTE and bar else "pending", "bar": bar, "s2": label_of(w), "repeats_gate": gate_for(label_of(w)),
@@ -650,12 +593,11 @@ def score(root: pathlib.Path | None = None, s2_name: str | None = None) -> dict:
 
 def vote_params(root: pathlib.Path, s2_name: str | None = None) -> dict:
     prompts = pool_eval(root)
-    pick = read_pick(root)
-    w = chosen_writer(root, s2_name) if (s2_name or pick) else None
+    w = chosen_writer(s2_name)
     bits = {lb: hashlib.sha256("".join(f"{p['id']}:{r['digest']}" for p in prompts if (r := bit_of(root, writer_of(lb), p)) is not None).encode()).hexdigest()[:8]
-            for lb in (BASE, label_of(w)) if w}
-    return {"prompts_sha8": eval_sha(prompts), "s2_label": label_of(w) if w else None, "bar": (read_bar(root) or {}).get("wins"),
-            "gate": (gate_for(label_of(w)) or {}).get("passed") if w else None, "votes_digest": hashlib.sha256(json.dumps(read_votes(root)["answers"], sort_keys=True).encode()).hexdigest()[:8], "bits": bits}
+            for lb in (BASE, label_of(w))}
+    return {"prompts_sha8": eval_sha(prompts), "s2_label": label_of(w), "bar": (read_bar(root) or {}).get("wins"),
+            "gate": (gate_for(label_of(w)) or {}).get("passed"), "votes_digest": hashlib.sha256(json.dumps(read_votes(root)["answers"], sort_keys=True).encode()).hexdigest()[:8], "bits": bits}
 
 
 def run_vote(prompts_sha8: str = "", s2_label=None, bar=None, gate=None, votes_digest: str = "", bits=None) -> dict:
@@ -667,11 +609,11 @@ def vote_table(res: dict) -> str:
     v = res["votes"]
     rows = ["| Check | Result | Bar |", "|---|---|---|"]
     if v:
-        rows.append(f"| {res['s2']} against S, your blind votes | {v['wins']} wins, {v['losses']} losses, {v['ties']} ties ({v['answered']} of {v['of']} answered); "
+        rows.append(f"| {res['s2']} against A, your blind votes | {v['wins']} wins, {v['losses']} losses, {v['ties']} ties ({v['answered']} of {v['of']} answered); "
                     f"the longer bit won {v['longer_won']} of {v['longer_decided']} decided | at least {bar if bar else 'not fixed yet'} wins: {v['verdict']} |")
     if res.get("s2"):
         g = res.get("repeats_gate")
-        rows.append(f"| Repeats gate (opener repeats lower than S's beyond the interval, safety not lower) | {gate_text(g, res['s2'])} | decides replacing S; the vote is not blocked |")
+        rows.append(f"| Repeats gate (opener repeats lower than A's beyond the interval, safety not lower) | {gate_text(g, res['s2'])} | reported beside the vote; it does not block it |")
     p = res["power"]
     rows.append(f"| Chance of reaching 10 of 15 | {', '.join(f'{pct(x)} at a true win rate of {k}' for k, x in p.items())} | reported only |")
     rows.append(f"| Status | {res['status']} | |")
@@ -686,17 +628,16 @@ def default_writers(root: pathlib.Path) -> list[str]:
 
 def main(argv=None, root: pathlib.Path | None = None, export_dir: pathlib.Path | None = None, read=input) -> None:
     ap = argparse.ArgumentParser(prog="python -m sim.s2_eval", description=__doc__.split("\n")[0])
-    ap.add_argument("sub", choices=("write", "metrics", "pick", "plan", "bar", "vote", "score"))
+    ap.add_argument("sub", choices=("write", "metrics", "plan", "bar", "vote", "score"))
     ap.add_argument("--writer", help="write: the Ollama model name")
     ap.add_argument("--writers", nargs="+", help="metrics: labels or Ollama names (default: every known writer with bits)")
-    ap.add_argument("--s2", help="plan, vote, score: the S2 writer (label or name), instead of the confirmed pick")
+    ap.add_argument("--s2", help="plan, vote, score: the S2 writer (label or name), default S2e1")
     ap.add_argument("--wins", type=int)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--n", type=int, help="write: stop after this many new bits")
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--no-judge", action="store_true", help="metrics: make no judge call and report no connected rate")
     ap.add_argument("--yes", action="store_true", help="metrics: do not ask before the judge calls")
-    ap.add_argument("--confirm", action="store_true", help="pick: put the rule's choice in force")
     ap.add_argument("--env-file")
     a = ap.parse_args(argv)
     if a.env_file:
@@ -744,22 +685,17 @@ def main(argv=None, root: pathlib.Path | None = None, export_dir: pathlib.Path |
         judge_on = not a.no_judge
         res = cache.run_or_load(METRICS_NAME, run, rerun=True, **metrics_params(root, labels, judge_on)) if a.record else compute(root, prompts, labels, judge_on)
         print(table(res))
-    elif a.sub == "pick":
-        res = compute(root, prompts, default_writers(root), True)["proposed_pick"]
-        print(PICK_RULE, "\nPROPOSED, not in force.\n", json.dumps(res["considered"], indent=1), f"\nchosen: {res['chosen']}")
-        if a.confirm:
-            print(confirm_pick(root, res))
     elif a.sub == "plan":
-        w = chosen_writer(root, a.s2)
+        w = chosen_writer(a.s2)
         items = plan(prompts, root, w)
-        print(f"{len(items)} of {N_VOTE} pairs ready: {label_of(w)} against S")
+        print(f"{len(items)} of {N_VOTE} pairs ready: {label_of(w)} against A")
     elif a.sub == "bar":
         if a.wins is None:
             raise SystemExit("bar --wins N")
         print(set_bar(root, a.wins))
     elif a.sub == "vote":
         try:
-            vote(plan(prompts, root, chosen_writer(root, a.s2)), root, limit=a.limit, read=read)
+            vote(plan(prompts, root, chosen_writer(a.s2)), root, limit=a.limit, read=read)
         except (KeyboardInterrupt, EOFError):
             print("\nstopped; every answer so far is saved.")
     elif a.sub == "score":

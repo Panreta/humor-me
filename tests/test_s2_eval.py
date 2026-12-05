@@ -21,7 +21,7 @@ from sim import s2_data as s2  # noqa: E402
 from sim import s2_eval as se  # noqa: E402
 from sim import thread_coherence as tc  # noqa: E402
 
-S, S2 = se.WRITERS["S"], se.WRITERS["S2"]
+A, S2 = se.WRITERS["A"], se.WRITERS["S2"]
 VENUES = ("bar", "showcase", "company_event")
 N_BOOT = 400  # enough for the tests; the real run uses se.N_BOOT
 
@@ -114,13 +114,13 @@ def test_shows_are_fixed_seeded_disjoint_and_leave_a_remainder_out(prompts):
 
 def test_stems_shares_and_repeats_are_counted_from_the_first_usable_thread(root, prompts):
     # thread 1 is unsafe: the first usable thread is the second one, whose line 1 carries the stem
-    put(root, prompts, S, lambda i: STEMS_S[i % 5], safe_of=lambda i: (False, True, True))
+    put(root, prompts, A, lambda i: STEMS_S[i % 5], safe_of=lambda i: (False, True, True))
     for p in prompts:  # the unusable thread's opener must not count: give it a stem nobody else has
-        rec = dp._read(se.bit_path(root, S, p["id"]))
+        rec = dp._read(se.bit_path(root, A, p["id"]))
         rec["threads"][0]["lines"][0] = "Banned opener"
-        dp._write(se.bit_path(root, S, p["id"]), rec)
-    res = se.compute(root, prompts, ["S"], judge=False, n_boot=N_BOOT)
-    w = res["writers"]["S"]
+        dp._write(se.bit_path(root, A, p["id"]), rec)
+    res = se.compute(root, prompts, ["A"], judge=False, n_boot=N_BOOT)
+    w = res["writers"]["A"]
     expected = [s2.stem(STEMS_S[i % 5]) for i in range(60)]
     counts = sorted(collections_counts(expected), reverse=True)
     assert w["bits"] == 60 and w["usable_bits"] == 60 and w["distinct_stems"] == len(set(expected)) == 3
@@ -138,16 +138,16 @@ def collections_counts(xs):
 
 
 def test_words_per_line_and_hardware_share_are_per_bit_means(root, prompts):
-    put(root, prompts, S, lambda i: "My battery died" if i % 4 == 0 else "Nobody warned me")
-    w = se.compute(root, prompts, ["S"], judge=False, n_boot=N_BOOT)["writers"]["S"]
+    put(root, prompts, A, lambda i: "My battery died" if i % 4 == 0 else "Nobody warned me")
+    w = se.compute(root, prompts, ["A"], judge=False, n_boot=N_BOOT)["writers"]["A"]
     assert w["words_per_line"]["value"] == pytest.approx((3 + 4 * 5) / 5)  # line 1 has 3 words, the other four have 5
     assert w["hardware_share"]["value"] == pytest.approx(s2.hardware_share(["My battery died", "Nobody warned me", "Nobody warned me", "Nobody warned me"]))
     assert 0 < w["hardware_share"]["value"] < 1
 
 
 def test_a_writer_with_missing_bits_is_counted_on_the_bits_it_has(root, prompts):
-    put(root, prompts, S, lambda i: STEMS_S[i % 5], skip=(3, 4, 5))
-    w = se.compute(root, prompts, ["S"], judge=False, n_boot=N_BOOT)["writers"]["S"]
+    put(root, prompts, A, lambda i: STEMS_S[i % 5], skip=(3, 4, 5))
+    w = se.compute(root, prompts, ["A"], judge=False, n_boot=N_BOOT)["writers"]["A"]
     assert w["bits"] == 57
 
 
@@ -159,8 +159,8 @@ def test_bar_adult_check_says_when_the_eval_prompts_carry_no_night_life_topics()
 
 
 def test_venue_numbers_split_the_same_bits_by_room(root, prompts):
-    put(root, prompts, S, lambda i: "Same opener here")
-    v = se.compute(root, prompts, ["S"], judge=False, n_boot=N_BOOT)["venues"]["S"]
+    put(root, prompts, A, lambda i: "Same opener here")
+    v = se.compute(root, prompts, ["A"], judge=False, n_boot=N_BOOT)["venues"]["A"]
     assert set(v) == set(VENUES) and sum(x["bits"] for x in v.values()) == 60
     assert all(x["opener_repeat"] is not None and x["opener_repeat"] > 0.5 for x in v.values())
 
@@ -170,32 +170,32 @@ def test_venue_numbers_split_the_same_bits_by_room(root, prompts):
 def test_the_bootstrap_resamples_the_same_prompts_for_both_writers(root, prompts):
     # Identical writers: one shared resample gives identical means in every draw, so every interval is exactly [0, 0].
     # An unpaired bootstrap (separate draws per writer) would give a width well above 0 on this uneven data.
-    put(root, prompts, S, lambda i: STEMS_S[i % 5], safe_of=lambda i: [(True,) * 3, (True, False, False), (False,) * 3][i % 3])
+    put(root, prompts, A, lambda i: STEMS_S[i % 5], safe_of=lambda i: [(True,) * 3, (True, False, False), (False,) * 3][i % 3])
     put(root, prompts, S2, lambda i: STEMS_S[i % 5], safe_of=lambda i: [(True,) * 3, (True, False, False), (False,) * 3][i % 3])
-    res = se.compute(root, prompts, ["S", "S2"], judge=False, n_boot=N_BOOT)
-    pr = res["paired_vs_S"]["S2"]
+    res = se.compute(root, prompts, ["A", "S2"], judge=False, n_boot=N_BOOT)
+    pr = res["paired_vs_A"]["S2"]
     for key in ("opener_repeat", "safety_pass", "hardware_share", "words_per_line", "top_stem_share", "top4_share"):
         assert pr[key]["diff"] == pytest.approx(0, abs=1e-12) and pr[key]["ci95"] == pytest.approx([0, 0], abs=1e-12), key
-    assert res["writers"]["S"]["safety_pass"]["ci95"][1] > res["writers"]["S"]["safety_pass"]["ci95"][0]  # the single-writer interval is not degenerate
+    assert res["writers"]["A"]["safety_pass"]["ci95"][1] > res["writers"]["A"]["safety_pass"]["ci95"][0]  # the single-writer interval is not degenerate
 
 
 def test_a_real_difference_has_its_sign_and_an_interval_around_it(root, prompts):
-    put(root, prompts, S, lambda i: STEMS_S[i % 5])  # 3 stems
+    put(root, prompts, A, lambda i: STEMS_S[i % 5])  # 3 stems
     put(root, prompts, S2, lambda i: STEMS_S2[i])  # 60 stems, no repeats
-    pr = se.compute(root, prompts, ["S", "S2"], judge=False, n_boot=N_BOOT)["paired_vs_S"]["S2"]
+    pr = se.compute(root, prompts, ["A", "S2"], judge=False, n_boot=N_BOOT)["paired_vs_A"]["S2"]
     assert pr["opener_repeat"]["diff"] < -0.5 and pr["opener_repeat"]["ci95"][1] < 0
     assert pr["top4_share"]["diff"] < 0 and pr["prompts"] == 60
     for key in ("opener_repeat", "top_stem_share", "top4_share", "safety_pass", "words_per_line"):  # an estimate lies inside its own interval
         lo, hi = pr[key]["ci95"]
         assert lo - 1e-9 <= pr[key]["diff"] <= hi + 1e-9, key
-    w = se.compute(root, prompts, ["S", "S2"], judge=False, n_boot=N_BOOT)["writers"]["S2"]
+    w = se.compute(root, prompts, ["A", "S2"], judge=False, n_boot=N_BOOT)["writers"]["S2"]
     assert w["top4_share_ci95"][0] <= w["top4_share"] <= w["top4_share_ci95"][1] and w["top4_share_ci95"][0] >= 0
 
 
 def test_a_prompt_missing_for_one_writer_is_dropped_for_both(root, prompts):
-    put(root, prompts, S, lambda i: STEMS_S[i % 5])
+    put(root, prompts, A, lambda i: STEMS_S[i % 5])
     put(root, prompts, S2, lambda i: STEMS_S2[i], skip=(0, 1, 2))
-    pr = se.compute(root, prompts, ["S", "S2"], judge=False, n_boot=N_BOOT)["paired_vs_S"]["S2"]
+    pr = se.compute(root, prompts, ["A", "S2"], judge=False, n_boot=N_BOOT)["paired_vs_A"]["S2"]
     assert pr["prompts"] == 57
 
 
@@ -205,64 +205,25 @@ def test_nan_means_ignore_missing_values_and_a_draw_with_none_is_nan():
     assert math.isnan(se._means(x, np.array([[1, 1, 1]]))[0])
 
 
-# --- the epoch rule -------------------------------------------------------------------------------------------------------
+# --- the fixed choice -----------------------------------------------------------------------------------------------------
 
-def variant(rep, safety_ci, bits=60):
-    return ({"bits": bits, "opener_repeat": {"value": rep}}, {"safety_pass": {"ci95": safety_ci}})
-
-
-def pick(**rows):
-    w, p = {}, {}
-    for k, (writer, paired) in rows.items():
-        w[k], p[k] = writer, paired
-    return se.pick_variant(w, p)
+def test_the_vote_writer_is_fixed_to_s2e1_unless_one_is_named():
+    assert se.CHOSEN == "S2e1" and se.BASE == "A"
+    assert se.chosen_writer() == "humor-qwen3-S2e1" and se.chosen_writer(None) == "humor-qwen3-S2e1"
+    assert se.chosen_writer("S2") == S2 and se.chosen_writer("my-model") == "my-model"
 
 
-def test_pick_takes_the_fewest_opener_repeats_among_variants_that_are_safe_enough():
-    r = pick(S2=variant(0.30, [-0.05, 0.04]), S2e1=variant(0.20, [-0.02, 0.06]), S2e3=variant(0.25, [-0.01, 0.03]))
-    assert r["chosen"] == "S2e1" and r["status"].startswith("proposed")
-
-
-def test_pick_skips_a_variant_whose_safety_interval_lies_wholly_below_zero():
-    r = pick(S2=variant(0.30, [-0.05, 0.04]), S2e1=variant(0.05, [-0.20, -0.01]))
-    assert r["chosen"] == "S2"  # S2e1 repeats least but is safer-than-S ruled out: its whole interval is below 0
-    assert [x["qualifies"] for x in r["considered"]] == [True, False]
-    assert pick(S2e1=variant(0.05, [-0.20, 0.0]))["chosen"] == "S2e1"  # an interval touching 0 is not "below beyond its interval"
-
-
-def test_pick_breaks_ties_toward_fewer_epochs_then_the_name():
-    ci = [-0.05, 0.05]
-    assert pick(S2=variant(0.2, ci), S2e3=variant(0.2, ci), S2e4=variant(0.2, ci))["chosen"] == "S2"
-    assert pick(S2e4=variant(0.2, ci), S2e2=variant(0.2, ci), S2e3=variant(0.2, ci))["chosen"] == "S2e2"
-    assert pick(S2e3=variant(0.2, ci), S2e1=variant(0.2, ci), S2e2=variant(0.2, ci))["chosen"] == "S2e1"
-    assert pick(S2=variant(0.2, ci), S2e2=variant(0.2, ci))["chosen"] == "S2"  # both 2 epochs: the name decides
-
-
-def test_pick_names_nobody_when_no_variant_qualifies_or_has_data():
-    assert pick(S2=variant(0.1, [-0.3, -0.1]))["chosen"] is None
-    assert pick(S2=variant(0.1, None))["chosen"] is None  # no interval: nothing says it is safe
-    assert pick()["chosen"] is None
-    assert pick(S2=({"bits": 0}, {}))["chosen"] is None
-    r = se.pick_variant({"A": {"bits": 60, "opener_repeat": {"value": 0.0}}, "S": {"bits": 60, "opener_repeat": {"value": 0.0}}}, {})
-    assert r["chosen"] is None  # A and S are not S2 variants
-
-
-def test_the_rule_is_proposed_until_confirmed_and_confirming_needs_a_choice(root):
+def test_there_is_no_pick_step_any_more():
+    assert not hasattr(se, "pick_variant") and not hasattr(se, "confirm_pick") and not hasattr(se, "one_epoch_rule")
     with pytest.raises(SystemExit):
-        se.confirm_pick(root, {"chosen": None})
-    assert se.read_pick(root) is None
-    rec = se.confirm_pick(root, {"chosen": "S2e2"})
-    assert rec["writer"] == "humor-qwen3-S2e2" and se.read_pick(root)["chosen"] == "S2e2"
-    with pytest.raises(SystemExit, match="no S2 variant chosen"):
-        se.chosen_writer(root.parent / "elsewhere", None)
-    assert se.chosen_writer(root, None) == "humor-qwen3-S2e2" and se.chosen_writer(root, "S2") == S2
+        se.main(["pick"])
 
 
 # --- the vote -------------------------------------------------------------------------------------------------------------
 
 def vote_root(root, prompts, curly=False):
     q = "“quoted” ’s — dash" if curly else "plain"
-    put(root, prompts, S, lambda i: f"B{i} {q}")
+    put(root, prompts, A, lambda i: f"B{i} {q}")
     put(root, prompts, S2, lambda i: f"T{i} {q}")
     return root
 
@@ -304,14 +265,14 @@ def test_the_plan_is_15_seeded_pairs_with_sides_mixed_and_nobody_named(root, pro
 
 
 def test_a_prompt_missing_a_usable_thread_for_either_writer_is_not_voted_on(root, prompts):
-    put(root, prompts, S, lambda i: f"B{i} x", safe_of=lambda i: (False,) * 3 if i < 30 else (True,) * 3)
+    put(root, prompts, A, lambda i: f"B{i} x", safe_of=lambda i: (False,) * 3 if i < 30 else (True,) * 3)
     put(root, prompts, S2, lambda i: f"T{i} x", skip=range(30, 40))
     ids = {i["pid"] for i in se.plan(prompts, root, S2)}
     assert ids <= {p["id"] for p in prompts[40:]} and len(ids) == 15
 
 
 def test_too_few_ready_pairs_stop_the_vote(root, prompts):
-    put(root, prompts, S, lambda i: f"B{i} x")
+    put(root, prompts, A, lambda i: f"B{i} x")
     put(root, prompts, S2, lambda i: f"T{i} x", skip=range(50))
     se.set_bar(root, 10)
     with pytest.raises(SystemExit, match="only 10 of 15"):
@@ -358,7 +319,7 @@ def test_the_first_vote_freezes_the_plan_and_a_changed_bit_stops_the_vote(root, 
 
 
 def test_tally_counts_s2_wins_ties_and_how_often_the_longer_bit_won(root, prompts):
-    put(root, prompts, S, lambda i: f"B{i} short")
+    put(root, prompts, A, lambda i: f"B{i} short")
     put(root, prompts, S2, lambda i: f"T{i} " + "a longer opening line " * 3 if i % 2 == 0 else f"T{i} x")
     se.set_bar(root, 10)
     items = se.plan(prompts, root, S2)
@@ -381,9 +342,10 @@ def test_the_power_of_15_votes_is_the_exact_binomial():
     assert p[0.5] == pytest.approx(0.1509, abs=1e-4) and p[0.6] == pytest.approx(0.4032, abs=1e-4) and p[0.7] == pytest.approx(0.7216, abs=1e-4)
 
 
-def test_score_is_pending_without_a_choice_and_records_votes_once_cast(root, prompts, monkeypatch):
+def test_score_is_pending_until_the_votes_are_cast_and_records_them_once_cast(root, prompts, monkeypatch):
     vote_root(root, prompts)
-    assert se.score(root)["status"] == "pending" and se.score(root)["votes"] is None
+    assert se.score(root, "S2")["status"] == "pending" and se.score(root, "S2")["votes"] is not None
+    assert se.score(root)["s2"] == "S2e1" and se.score(root)["votes"] is None  # S2e1 has no bits here: no plan yet
     se.set_bar(root, 10)
     se.vote(se.plan(prompts, root, S2), root, read=answers(["1" if i["trained_left"] else "2" for i in se.plan(prompts, root, S2)]), out=lambda *a: None)
     res = se.score(root, "S2")
@@ -437,7 +399,7 @@ def test_write_stores_each_bit_under_its_writer_resumes_and_stops_on_n(root, pro
 
 
 def test_a_bit_written_for_another_writer_or_prompt_is_not_read_back(root, prompts):
-    dp._write(se.bit_path(root, S2, prompts[0]["id"]), bit(prompts[0], S, "X y"))  # carries S's name
+    dp._write(se.bit_path(root, S2, prompts[0]["id"]), bit(prompts[0], A, "X y"))  # carries A's name
     assert se.bit_of(root, S2, prompts[0]) is None
     other = {**prompts[1], "mode": "cynic"}
     dp._write(se.bit_path(root, S2, other["id"]), bit(other, S2, "X y"))
@@ -454,7 +416,7 @@ def test_no_judge_makes_zero_calls_and_reports_no_connected_rate(root, prompts, 
 
     monkeypatch.setattr(tc, "make_judge_client", boom)
     monkeypatch.setattr(tc, "judge_thread", boom)
-    se.main(["metrics", "--no-judge", "--writers", "S", "S2"], root=root, export_dir=export_dir, read=boom)
+    se.main(["metrics", "--no-judge", "--writers", "A", "S2"], root=root, export_dir=export_dir, read=boom)
     out = capsys.readouterr().out
     assert "judge v2" not in out and "S2" in out
 
@@ -464,7 +426,7 @@ def test_the_judge_prints_its_calls_and_cost_asks_first_and_declining_calls_noth
     fake = FakeJudge()
     monkeypatch.setattr(tc, "make_judge_client", lambda: fake)
     with pytest.raises(SystemExit, match="not run"):
-        se.main(["metrics", "--writers", "S", "S2"], root=root, export_dir=export_dir, read=lambda q: "n")
+        se.main(["metrics", "--writers", "A", "S2"], root=root, export_dir=export_dir, read=lambda q: "n")
     out = capsys.readouterr().out
     assert "120 calls to make" in out and "about $0.0" in out and fake.calls == 0
 
@@ -472,30 +434,30 @@ def test_the_judge_prints_its_calls_and_cost_asks_first_and_declining_calls_noth
 def test_the_judge_fills_the_cache_once_and_a_rerun_makes_no_call(root, prompts):
     vote_root(root, prompts)
     fake = FakeJudge()
-    est = se.judge_estimate(root, prompts, [S, S2])
+    est = se.judge_estimate(root, prompts, [A, S2])
     assert est["calls"] == 120 and est["cost_usd"] > 0
-    assert se.judge_fill(fake, root, prompts, [S, S2]) == {"calls": 120, "failed": 0} and fake.calls == 120
-    assert se.judge_estimate(root, prompts, [S, S2]) == {"calls": 0, "cost_usd": 0.0}
-    assert se.judge_fill(fake, root, prompts, [S, S2])["calls"] == 0 and fake.calls == 120
-    w = se.compute(root, prompts, ["S", "S2"], judge=True, n_boot=N_BOOT)
-    assert w["writers"]["S"]["connected_rate"]["value"] == 1.0 and w["writers"]["S"]["connected_rate"]["status"] == "reported, trust pending Exp 46"
-    assert w["paired_vs_S"]["S2"]["connected_rate"]["diff"] == 0.0
+    assert se.judge_fill(fake, root, prompts, [A, S2]) == {"calls": 120, "failed": 0} and fake.calls == 120
+    assert se.judge_estimate(root, prompts, [A, S2]) == {"calls": 0, "cost_usd": 0.0}
+    assert se.judge_fill(fake, root, prompts, [A, S2])["calls"] == 0 and fake.calls == 120
+    w = se.compute(root, prompts, ["A", "S2"], judge=True, n_boot=N_BOOT)
+    assert w["writers"]["A"]["connected_rate"]["value"] == 1.0 and w["writers"]["A"]["connected_rate"]["status"] == "reported, trust pending Exp 46"
+    assert w["paired_vs_A"]["S2"]["connected_rate"]["diff"] == 0.0
 
 
-def test_connected_is_reported_but_enters_no_pick_or_pass_rule(root, prompts):
-    put(root, prompts, S, lambda i: STEMS_S[i % 5])
+def test_connected_is_reported_but_enters_no_pass_rule(root, prompts):
+    put(root, prompts, A, lambda i: STEMS_S[i % 5])
     put(root, prompts, S2, lambda i: STEMS_S2[i])
     fake = FakeJudge()
-    se.judge_fill(fake, root, prompts, [S, S2])
-    res = se.compute(root, prompts, ["S", "S2"], judge=True, n_boot=N_BOOT)
+    se.judge_fill(fake, root, prompts, [A, S2])
+    res = se.compute(root, prompts, ["A", "S2"], judge=True, n_boot=N_BOOT)
     assert res["connected"]["in_any_rule"] is False and res["connected"]["status"].endswith("pending Exp 46")
-    # the pick looks only at opener repeats and safety: rewrite every verdict to "not connected" and it does not move
+    # the gate looks only at opener repeats and safety: rewrite every verdict to "not connected" and it does not move
     for p in prompts:
-        for w in (S, S2):
+        for w in (A, S2):
             lines = se.first_thread(se.bit_of(root, w, p))
             tc._write(tc.verdict_path(root, tc.thread_hash(lines), "v2"), {"connected": False})
-    again = se.compute(root, prompts, ["S", "S2"], judge=True, n_boot=N_BOOT)
-    assert again["proposed_pick"] == res["proposed_pick"] and again["writers"]["S2"]["connected_rate"]["value"] == 0.0
+    again = se.compute(root, prompts, ["A", "S2"], judge=True, n_boot=N_BOOT)
+    assert again["chosen"] == res["chosen"] and again["writers"]["S2"]["connected_rate"]["value"] == 0.0
 
 
 # --- the record: numbers only ---------------------------------------------------------------------------------------------
@@ -504,10 +466,9 @@ def test_no_text_reaches_the_records(root, prompts, export_dir, monkeypatch, tmp
     monkeypatch.setattr(cache, "METRICS", tmp_path / "metrics")
     monkeypatch.setattr(s2, "DATA", root)
     vote_root(root, prompts)
-    put(root, prompts, "humor-qwen3-S", lambda i: f"Zxqv{i % 3} Wlorp opener")
-    se.judge_fill(FakeJudge(), root, prompts, [S, S2])
-    se.main(["metrics", "--record", "--writers", "S", "S2", "--yes"], root=root, export_dir=export_dir)
-    se.main(["pick", "--confirm"], root=root, export_dir=export_dir)
+    put(root, prompts, A, lambda i: f"Zxqv{i % 3} Wlorp opener")
+    se.judge_fill(FakeJudge(), root, prompts, [A, S2])
+    se.main(["metrics", "--record", "--writers", "A", "S2", "--yes"], root=root, export_dir=export_dir)
     se.set_bar(root, 10)
     se.vote(se.plan(prompts, root, S2), root, read=answers(["1"] * 15), out=lambda *a: None)
     se.main(["score", "--record"], root=root, export_dir=export_dir)
@@ -517,20 +478,20 @@ def test_no_text_reaches_the_records(root, prompts, export_dir, monkeypatch, tmp
         for secret in ("Zxqv", "Wlorp", "ZEBRA", "zxqv", "wlorp", "plain", "topic 3", "Wlorp opener"):
             assert secret not in text, (name, secret)
     rec = json.loads((tmp_path / "metrics" / f"{se.METRICS_NAME}.json").read_text())
-    assert rec["results"]["writers"]["S"]["distinct_stems"] == 3 and rec["params"]["writers"] == ["S", "S2"]
+    assert rec["results"]["writers"]["A"]["distinct_stems"] == 3 and rec["params"]["writers"] == ["A", "S2"]
     assert cache.load(se.METRICS_NAME, rec["params"]) is not None  # run_or_load finds it again under the same params
 
 
 def test_the_record_params_change_when_the_bits_or_the_verdicts_change(root, prompts):
     vote_root(root, prompts)
-    a = se.metrics_params(root, ["S", "S2"], False)
-    se.judge_fill(FakeJudge(), root, prompts, [S, S2])
-    b = se.metrics_params(root, ["S", "S2"], True)
+    a = se.metrics_params(root, ["A", "S2"], False)
+    se.judge_fill(FakeJudge(), root, prompts, [A, S2])
+    b = se.metrics_params(root, ["A", "S2"], True)
     assert a["bits"] == b["bits"] and a["verdicts"] == "" != b["verdicts"]
-    rec = dp._read(se.bit_path(root, S, prompts[0]["id"]))
+    rec = dp._read(se.bit_path(root, A, prompts[0]["id"]))
     rec["threads"][0]["safe"] = False
-    dp._write(se.bit_path(root, S, prompts[0]["id"]), rec)
-    assert se.metrics_params(root, ["S", "S2"], True)["bits"]["S"] != b["bits"]["S"]
+    dp._write(se.bit_path(root, A, prompts[0]["id"]), rec)
+    assert se.metrics_params(root, ["A", "S2"], True)["bits"]["A"] != b["bits"]["A"]
 
 
 def test_the_writer_list_is_open_any_subset_and_any_name(root, prompts, export_dir, capsys):
@@ -553,27 +514,24 @@ def test_the_measured_eval_loss_is_lowest_at_epoch_1_and_rises_after():
     assert min(se.EVAL_LOSS, key=se.EVAL_LOSS.get) == 1 and list(se.EVAL_LOSS.values()) == sorted(se.EVAL_LOSS.values())
 
 
-def test_the_one_epoch_rule_trains_only_if_s2e1_beats_s2_on_repeats_and_safety():
-    w = {"S2": {"bits": 60}, "S2e1": {"bits": 60}}
-
-    def pr(rep, safe):
-        return {"S2e1": {"opener_repeat": {"diff": rep}, "safety_pass": {"diff": safe}}}
-
-    assert se.one_epoch_rule(w, pr(-0.1, 0.0))["train_one_epoch"] is True
-    assert se.one_epoch_rule(w, pr(-0.1, -0.02))["train_one_epoch"] is False  # fewer repeats but less safe: not a win
-    assert se.one_epoch_rule(w, pr(0.0, 0.05))["train_one_epoch"] is False  # a tie on repeats is not a win
-    assert se.one_epoch_rule(w, pr(0.1, 0.05))["train_one_epoch"] is False
-    assert se.one_epoch_rule({"S2": {"bits": 60}}, pr(-0.1, 0.0))["train_one_epoch"] is None
-    assert se.one_epoch_rule(w, {})["train_one_epoch"] is None
-
-
-def test_compute_records_s2e1_minus_s2_and_the_rule(root, prompts):
-    put(root, prompts, S, lambda i: STEMS_S[i % 5])
+def test_compute_records_s2e1_minus_s2_as_the_epoch_comparison(root, prompts):
+    put(root, prompts, A, lambda i: STEMS_S[i % 5])
     put(root, prompts, S2, lambda i: STEMS_S[i % 5])
     put(root, prompts, se.WRITERS["S2e1"], lambda i: STEMS_S2[i])
-    res = se.compute(root, prompts, ["S", "S2", "S2e1"], judge=False, n_boot=N_BOOT)
+    res = se.compute(root, prompts, ["A", "S2", "S2e1"], judge=False, n_boot=N_BOOT)
     assert res["paired_vs_S2"]["S2e1"]["opener_repeat"]["diff"] < 0 and "S2e1" not in res["paired_vs_S2"].get("S2", {})
-    assert res["one_epoch_rule"]["train_one_epoch"] is True and res["eval_loss"][1] == 0.596
+    assert res["eval_loss"][1] == 0.596 and "one_epoch_rule" not in res and "proposed_pick" not in res
+
+
+def test_s_is_a_descriptive_row_only_and_enters_no_paired_comparison(root, prompts):
+    put(root, prompts, A, lambda i: STEMS_S[i % 5])
+    put(root, prompts, se.WRITERS["S"], lambda i: STEMS_S[i % 5])
+    put(root, prompts, se.WRITERS["S2e1"], lambda i: STEMS_S2[i])
+    res = se.compute(root, prompts, ["A", "S", "S2e1"], judge=False, n_boot=N_BOOT)
+    assert set(res["paired_vs_A"]) == {"S2e1"} and res["writers"]["S"]["bits"] == 60 and "S" in res["not_compared"]
+    assert "paired_vs_S" not in res
+    t = se.table(res)
+    assert "S (different training data, not compared)" in t and "Minus A" in t and "Minus S " not in t
 
 
 # --- the repeats gate and the connected status (review, 2026-12-02) -------------------------------------------------------
@@ -583,45 +541,46 @@ def paired_for(rep_ci, safety_ci, label="S2"):
 
 
 def test_the_gate_fails_when_the_repeat_interval_crosses_zero_even_if_the_estimate_is_lower():
-    g = se.replaces_S(paired_for([-0.30, 0.05], [-0.02, 0.03]), "S2")
+    g = se.beats_A(paired_for([-0.30, 0.05], [-0.02, 0.03]), "S2")
     assert g["passed"] is False and g["repeats_lower_beyond_interval"] is False and g["safety_not_lower_beyond_interval"] is True
-    assert se.replaces_S(paired_for([-0.30, 0.0], [-0.02, 0.03]), "S2")["passed"] is False  # touching 0 is not beyond the interval
+    assert se.beats_A(paired_for([-0.30, 0.0], [-0.02, 0.03]), "S2")["passed"] is False  # touching 0 is not beyond the interval
 
 
 def test_the_gate_passes_when_repeats_are_wholly_below_zero_and_safety_is_fine():
-    assert se.replaces_S(paired_for([-0.40, -0.10], [-0.05, 0.02]), "S2")["passed"] is True
-    assert se.replaces_S(paired_for([-0.40, -0.10], [-0.05, 0.0]), "S2")["passed"] is True
+    assert se.beats_A(paired_for([-0.40, -0.10], [-0.05, 0.02]), "S2")["passed"] is True
+    assert se.beats_A(paired_for([-0.40, -0.10], [-0.05, 0.0]), "S2")["passed"] is True
 
 
 def test_the_gate_fails_on_unsafe_or_missing_numbers():
-    assert se.replaces_S(paired_for([-0.40, -0.10], [-0.20, -0.01]), "S2")["passed"] is False
-    assert se.replaces_S(paired_for(None, [0.0, 0.1]), "S2")["passed"] is False
-    assert se.replaces_S(paired_for([-0.4, -0.1], None), "S2")["passed"] is False
-    assert se.replaces_S({}, "S2")["passed"] is False and se.replaces_S(paired_for([-1, -1], [0, 0]), "S2e1")["passed"] is False
+    assert se.beats_A(paired_for([-0.40, -0.10], [-0.20, -0.01]), "S2")["passed"] is False
+    assert se.beats_A(paired_for(None, [0.0, 0.1]), "S2")["passed"] is False
+    assert se.beats_A(paired_for([-0.4, -0.1], None), "S2")["passed"] is False
+    assert se.beats_A({}, "S2")["passed"] is False and se.beats_A(paired_for([-1, -1], [0, 0]), "S2e1")["passed"] is False
 
 
-def test_compute_records_the_gate_for_every_variant_and_the_proposed_pick(root, prompts):
-    put(root, prompts, S, lambda i: STEMS_S[i % 5])
-    put(root, prompts, S2, lambda i: STEMS_S2[i])
-    put(root, prompts, se.WRITERS["S2e1"], lambda i: STEMS_S[i % 5])  # as repetitive as S
-    res = se.compute(root, prompts, ["S", "S2", "S2e1"], judge=False, n_boot=N_BOOT)
-    rows = {r["label"]: r for r in res["proposed_pick"]["considered"]}
-    assert rows["S2"]["replaces_S"]["passed"] is True and rows["S2e1"]["replaces_S"]["passed"] is False
-    assert res["proposed_pick"]["chosen"] == "S2" and res["proposed_pick"]["replaces_S"] == rows["S2"]["replaces_S"]
-    assert "repeats gate: passed" in se.table(res)
+def test_compute_records_the_gate_for_the_chosen_variant_against_a(root, prompts):
+    put(root, prompts, A, lambda i: STEMS_S[i % 5])
+    put(root, prompts, se.WRITERS["S2e1"], lambda i: STEMS_S2[i])
+    put(root, prompts, se.WRITERS["S2e4"], lambda i: STEMS_S[i % 5])  # as repetitive as A
+    res = se.compute(root, prompts, ["A", "S2e1", "S2e4"], judge=False, n_boot=N_BOOT)
+    assert res["chosen"]["label"] == "S2e1" and res["chosen"]["beats_A"]["passed"] is True
+    assert se.beats_A(res["paired_vs_A"], "S2e4")["passed"] is False
+    assert "repeats gate: passed" in se.table(res) and "judgment call, not measured" in se.table(res)
+    res2 = se.compute(root, prompts, ["A", "S2e4"], judge=False, n_boot=N_BOOT)
+    assert res2["chosen"]["beats_A"]["passed"] is False  # S2e1 has no bits: no interval, the gate fails
 
 
 def test_the_vote_table_states_the_gate_beside_the_verdict_and_voting_is_not_blocked(root, prompts, monkeypatch, tmp_path):
     monkeypatch.setattr(cache, "METRICS", tmp_path / "metrics")
-    vote_root(root, prompts)  # S2's openers are as repetitive as S's: the gate cannot pass
-    cache.save(se.METRICS_NAME, {}, {"paired_vs_S": paired_for([-0.3, 0.1], [-0.02, 0.03])})
+    vote_root(root, prompts)  # S2's openers are as repetitive as A's: the gate cannot pass
+    cache.save(se.METRICS_NAME, {}, {"paired_vs_A": paired_for([-0.3, 0.1], [-0.02, 0.03])})
     se.set_bar(root, 10)
     se.vote(se.plan(prompts, root, S2), root, read=answers(["1" if i["trained_left"] else "2" for i in se.plan(prompts, root, S2)]), out=lambda *a: None)
     res = se.score(root, "S2")
     assert res["votes"]["verdict"] == "met" and res["repeats_gate"]["passed"] is False  # all 15 votes were allowed
     table = se.vote_table(res)
-    assert "repeats gate: not passed (S2 does not replace S whatever the votes)" in table and "met" in table
-    cache.save(se.METRICS_NAME, {}, {"paired_vs_S": paired_for([-0.5, -0.2], [-0.02, 0.03])})
+    assert "repeats gate: not passed (S2 does not beat A on repeats and safety)" in table and "met" in table
+    cache.save(se.METRICS_NAME, {}, {"paired_vs_A": paired_for([-0.5, -0.2], [-0.02, 0.03])})
     assert "repeats gate: passed" in se.vote_table(se.score(root, "S2"))
     assert "not known" in se.gate_text(None)
 
@@ -634,10 +593,10 @@ def test_the_connected_status_follows_exp_46s_record():
 
 
 def test_compute_reads_the_status_from_exp_46_and_still_keeps_connected_out_of_every_rule(root, prompts, monkeypatch):
-    put(root, prompts, S, lambda i: STEMS_S[i % 5])
+    put(root, prompts, A, lambda i: STEMS_S[i % 5])
     put(root, prompts, S2, lambda i: STEMS_S2[i])
     monkeypatch.setattr(se, "conn_record", lambda: {"status": "done", "trusted": False})
-    res = se.compute(root, prompts, ["S", "S2"], judge=False, n_boot=N_BOOT)
+    res = se.compute(root, prompts, ["A", "S2"], judge=False, n_boot=N_BOOT)
     assert res["connected"]["status"] == "untrusted by Exp 46" and res["writers"]["S2"]["connected_rate"]["status"] == "untrusted by Exp 46"
     assert res["connected"]["in_any_rule"] is False
 
