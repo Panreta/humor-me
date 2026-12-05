@@ -14,6 +14,7 @@ CHOICES: tuple[tuple[str, str], ...] = (
     ("humor-qwen3-S", "S: B's first training step only (trained on robot-heavy bits), before the funnier-than training"),
     ("humor-qwen3-S2", "S2: trained on varied topics instead of robot bits (2 rounds of training)"),
     ("humor-qwen3-S2e1", "S2e1: S2 stopped after 1 round, before it starts memorising; the S2 version to try"),
+    ("humor-qwen3-S2e1D2", "S2e1D2: S2e1 then trained to be funnier, 2 rounds; Opus's top pick (Exp 50), not tried live yet"),
     ("humor-qwen3-S2e4", "S2, 4 rounds: over-trained test version; repeats openers the most"),
 )
 MODELS = tuple(m for m, _ in CHOICES)
