@@ -1966,7 +1966,7 @@ Decided by the user, 2026-11-28, after Exp 38. The list, its order and the defau
 
 **Label update (2026-12-04, before merge).** S is no longer compared with the S2 writers (different training data, the user's call, D-132 addendum), so the S2 label no longer quotes S. S2e1 is the S2 version in use (lowest held-out loss, #105), so its label says so instead of "test version". "Epoch" is written as "round" for the operator. B stays first and the default until the D-139 ranking (the user, 2026-12-04). Judgment call, not measured.
 
-**Addendum (2026-12-05): S2e1D2 joins the list, after S2e1.** The user wants to hear it live before choosing the default writer. `humor-qwen3-S2e1D2` is S2e1 plus DPO on Haiku's picks, epoch 2 (D-137). Opus ranked it top in Exp 50 (D-141, PR #113), tied with B, and it has 81% safe threads against B's 76%. B stays first and the default. Judgment call, not measured: the list position.
+**Addendum (2026-12-05): S2e1D2 joins the list, after S2e1.** The user wants to hear it live before choosing the default writer. `humor-qwen3-S2e1D2` is S2e1 plus DPO on Haiku's picks, epoch 2 (D-137). Opus ranked it top in Exp 50 (D-141, PR #113), tied with B, and it has 81% safe threads against B's 76%. B stays first and the default. Judgment call, not measured: the list position. **Reordered the same day (D-142):** B first, then Exp 50's ranking.
 
 ## <a id="d-128"></a>D-128 · 2026-11-28 — The tonight name check keeps gists whose names are allowed: Haiku types each flagged word (Exp 42) (user)
 Decided by the user, 2026-11-28 (the plan; the bars below are the plan's proposals, which the user confirms before the rescue runs on real data). Shipped **off**: `TONIGHT_RESCUE=1` turns it on, and the adoption PR flips the default only after the hand check passes.
@@ -2226,3 +2226,20 @@ Paired over the 30 prompts (bootstrap 95%): `prompt_on_base` +3 points (-17 to +
 **Judgment call, not measured.** Not measured: the colours, the three-line layout and the source names. `next_text` can differ from what plays if that line later fails to render or falls to the bank.
 
 **Layout follow-up (the user, 2026-12-04, before merge).** Pause and the debug button competed for attention under the reaction keys. Pause is now a round icon right under the wave (it stops the audio; tooltip and screen-reader label "Pause (P)" / "Resume (P)"), and debug is a small "Lines" switch in the top-right corner (a setting, not an action). Neither takes focus or a key. Judgment call, not measured.
+
+## <a id="d-142"></a>D-142 · 2026-12-05 — People pick the live default writer, S2e1D2 or B, in 12 blind written pairs; bar 60% (Exp 51) (user)
+Decided by the user, 2026-12-05. **Reverses D-139's "no human votes"** for this one question: Claude's taste ranked S2e1D2 and B tied at the top (Exp 50, D-141, PR #113), Opus matched the user on only 47% (Exp 37), and one live show each could not separate them.
+
+**Evidence so far (one live show each, bar / normal / mixed, gen-v5, commit 416e5e6, both rated 3).** Opener repeats over 8 bits (`distinct.opener_repeats`, first three words): B 6 of 7, S2e1D2 4 of 7; but every B opener starts "I was" and 7 of 8 S2e1D2 openers start "I just". Lines with a laugh key: B 22 of 39, S2e1D2 16 of 40 (gap about 16 points, 95% range about +-21: a tie). Mean bit reward 0.30 against 0.18. Words per line 24.6 against 20.9. No bank swaps in either.
+
+**Options considered.** (a) Live mini-shows per person: about 17 minutes each for two 8-bit shows, one laptop, and shows compare poorly at a handful of people. (b) Recorded audio pairs: keeps the delivery but needs rendering and hosting. (c) **Written pairs in a Google Form, as Exp 39** (chosen, the user): about 6 minutes, anonymous, reuses Exp 39's form script; loses the delivery.
+
+**Design (`sim/writer_vote.py`, frozen by `make` before anyone sees it).** 12 pairs from S2's 60 eval prompts: prompts where both writers have a clean first thread (the tournament's rule), seeded order (`vote-B-S2e1D2-v1`), first 12; which writer is Bit 1 is seeded per pair (S2e1D2 is Bit 1 in 8 of 12). Answers Bit 1, Bit 2, Both equal. No names, no email. Recruited in or after class and on Piazza. Key and form under `data/dpo-s2/eval/_vote/B-S2e1D2/` (not committed).
+
+**Bar (fixed before any vote).** S2e1D2 becomes the default if it wins at least 60% of decided (non-tie) votes, with at least 60 decided votes; otherwise B stays. Power (binomial, `writer_vote power`): at 85 decided votes a coin flip reaches the bar 4% of the time, a writer truly picked 65% of the time 86%, 70% 98%; at 60 votes 8%, 83%, 96%. About 7 or 8 people at 12 votes each. Votes from one person are alike, so the record also shows how many people lean each way.
+
+**Writer list order (same PR, the user asked).** B stays first and the default; the rest follow Exp 50's ranking: S2e1D2, S2, S2e4, A, C, S, S2e1. S2e1's label drops "the S2 version to try" (it ranked last in Exp 50).
+
+**What is made up.** Nothing from `audience.yaml`. 12 pairs, the 60% bar and the 60-vote floor are judgment calls, not measured.
+
+**Result.** Pending: no votes yet.
