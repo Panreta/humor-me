@@ -11,10 +11,10 @@ CHOICES: tuple[tuple[str, str], ...] = (
     ("humor-qwen3-B", "B: trained to be funnier (recommended); won the audience vote, but repeats itself more"),
     ("qwen3:4b-instruct", "A: the untrained base model; more variety"),
     ("humor-qwen3-C", "C: trained on people's rankings; most variety, as funny as A"),
-    ("humor-qwen3-S", "S: B's first training step only, before the funnier-than training"),
-    ("humor-qwen3-S2", "S2: S retrained on more varied openers; on a test, repeats about as often as S"),
-    ("humor-qwen3-S2e1", "S2, 1 epoch: test version, trained half as long"),
-    ("humor-qwen3-S2e4", "S2, 4 epochs: test version, trained twice as long; repeats the most"),
+    ("humor-qwen3-S", "S: B's first training step only (trained on robot-heavy bits), before the funnier-than training"),
+    ("humor-qwen3-S2", "S2: trained on varied topics instead of robot bits (2 rounds of training)"),
+    ("humor-qwen3-S2e1", "S2e1: S2 stopped after 1 round, before it starts memorising; the S2 version to try"),
+    ("humor-qwen3-S2e4", "S2, 4 rounds: over-trained test version; repeats openers the most"),
 )
 MODELS = tuple(m for m, _ in CHOICES)
 # The writer prompt versions the operator can pick per show (D-129). Order is the user's call; keys must be in generate.PROMPTS.
