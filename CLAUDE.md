@@ -72,5 +72,7 @@ Each session uses its own git worktree, and each PR targets `main` unless the us
 ## Paper roles (common mix-up)
 
 - **HumorGen** = six cognitive personas → candidate generation, LLM-judge Elo, distillation.
-- **LoL (Innovative Thinking, Infinite Humor)** = thought-leap reasoning + frozen pairwise
-  judge for online DPO. It does *not* classify personas.
+
+## Design Generation
+Format:Goal/Question, The algorithm introduction(if annouced don't have to generate then skip), how to use this algorithm.
+
