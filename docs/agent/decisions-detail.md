@@ -2212,3 +2212,15 @@ Paired over the 30 prompts (bootstrap 95%): `prompt_on_base` +3 points (-17 to +
 **Reading.** On qwen3, the connected-bit wording is not the lever: base qwen3 strings about two in three of its bits together under either prompt, and gen-v5 adds at most about 23 points (the interval's top), likely far less. SFT on S2's connected-only data did not make S2 more connected; its estimate is lower than base under both prompts, but not beyond the interval. This fits Exp 46 (judge v2 passes almost every qwen3 thread, so the connected filter selected nothing). About a third of the bits from every cell still fail the heard-once test, and neither lever fixes that.
 
 **Outcome.** No change to the live prompt (gen-v5 stays; it costs nothing and is not worse). Connection work by prompt wording stops on qwen3. If the remaining third matters, it needs a measure first: no judge is trusted on qwen3 (Exp 46), so D-131's structure term would need a code measure or the user's labels as the reward check. **Limits:** one rater, 30 prompts; a gain under about 20 points either way cannot be seen; the heard-once rule is stricter than Exp 46's (80% one bit there, on base gen-v5 training threads); gen-v4 still asks for tags and a callback, so this compares two connection asks, not ask against none.
+
+## <a id="d-138"></a>D-138 · 2026-12-04 — Lines are hidden from the audience by default; a debug mode shows them like synced lyrics, placeholders in another colour (user, light log)
+
+**Feedback (2026-12-04).** Professor A wants the spoken line shown like song lyrics (current line lit, previous and next greyed) and placeholder lines in a different colour so a debug run tells them apart. Professor B says the audience should not read the jokes: reading kills them compared with hearing them.
+
+**Choice.** Two display modes. Audience mode (default) shows no line text, only the wave. Debug mode shows previous / current / next, with a source label and legend. Picked by a checkbox in the setup form ("Show the lines (debug)", off) and a clickable toggle on the show screen; no keyboard key, because keys are reactions. A Where / Mood / Ages strip shows in both modes. The `line` websocket message gains `source` (`generated`, `bridge`, `bank`, `cached`) and `next_text` (next line of the same bit when already decided, else null). Both are additive; display only, nothing new is logged.
+
+**Why.** One toggle resolves both professors without choosing between them.
+
+**Judgment call, not measured.** Not measured: the colours, the three-line layout and the source names. `next_text` can differ from what plays if that line later fails to render or falls to the bank.
+
+**Layout follow-up (the user, 2026-12-04, before merge).** Pause and the debug button competed for attention under the reaction keys. Pause is now a round icon right under the wave (it stops the audio; tooltip and screen-reader label "Pause (P)" / "Resume (P)"), and debug is a small "Lines" switch in the top-right corner (a setting, not an action). Neither takes focus or a key. Judgment call, not measured.

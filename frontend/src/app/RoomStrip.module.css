@@ -1,0 +1,20 @@
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 24px;
+  font-size: 0.8rem;
+}
+
+.item {
+  display: flex;
+  gap: 8px;
+}
+
+.item dt {
+  opacity: 0.6;
+}
+
+.item dd {
+  font-weight: 700;
+}

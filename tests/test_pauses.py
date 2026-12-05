@@ -173,7 +173,7 @@ class PausingPlayer(FakePlayer):
         super().__init__(clock)
         self.call, self.during, self.stall, self.n = call, set(during), stall, 0
 
-    async def play(self, wav, text):
+    async def play(self, wav, text, **meta):
         n, self.n = self.n, self.n + 1
         if n not in self.during:
             return await super().play(wav, text)
@@ -250,7 +250,7 @@ def test_a_cached_line_after_a_pause_waits_for_the_resume(tmp_path):
         def __init__(self, clock):
             self.clock = clock
 
-        async def play(self, wav, text):
+        async def play(self, wav, text, **meta):
             self.clock.t += 1
 
     async def go():

@@ -1,0 +1,102 @@
+.lyrics {
+  width: min(46rem, 100%);
+  display: grid;
+  gap: 10px;
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.side,
+.current,
+.placeholder {
+  min-height: 1.5em;
+}
+
+.side {
+  opacity: 0.35;
+  font-size: 0.85em;
+  animation: settle 0.5s ease-out;
+}
+
+.current,
+.placeholder {
+  font-weight: 700;
+  animation: rise 0.5s ease-out;
+}
+
+.current {
+  color: var(--accent);
+}
+
+.placeholder {
+  color: var(--placeholder);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin-top: 6px;
+  font-size: 0.7em;
+  opacity: 0.8;
+}
+
+.tag,
+.tagPlaceholder {
+  font-weight: 700;
+}
+
+.tag {
+  color: var(--accent);
+}
+
+.tagPlaceholder {
+  color: var(--placeholder);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dotGenerated,
+.dotPlaceholder {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  margin-left: 8px;
+}
+
+.dotGenerated {
+  background: var(--accent);
+}
+
+.dotPlaceholder {
+  background: var(--placeholder);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.6em);
+  }
+}
+
+@keyframes settle {
+  from {
+    opacity: 0.8;
+    transform: translateY(0.6em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side,
+  .current,
+  .placeholder {
+    animation: none;
+  }
+}
