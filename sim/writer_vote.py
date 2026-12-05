@@ -1,4 +1,5 @@
 """Exp 51 (D-142): do people pick S2e1D2 or B? Blind written pairs in a Google Form, sent to classmates.
+The form is built outside the repo (D-142, like Exp 39's); this module freezes the pairs and scores the answers.
 
 12 pairs, each one eval prompt written by both writers (their first clean thread, the tournament's rule): 9 everyday topics and
 3 headlines, from prompts where neither bit mentions hardware or a percentage, in a seeded order; which writer is "Bit 1" is seeded per pair. Answers: Bit 1, Bit 2, or Both equal.
@@ -7,7 +8,6 @@ are not ties. Fewer than MIN_VOTES decided votes: no verdict, B stays.
 
 Usage (laptop):
     python -m sim.writer_vote make     # -> data/dpo-s2/eval/_vote/B-S2e1D2/key.json; refuses to redo a made plan
-    python -m sim.writer_vote form     # prints the Apps Script that builds the form from the frozen plan (paste it yourself)
     python -m sim.writer_vote score --csv <A.csv> --csv <B.csv> [--record]   # -> reports/metrics/writer_vote.json (counts only)
 """
 import argparse
@@ -38,6 +38,8 @@ SEED = "vote-B-S2e1D2-v2"  # v1 (8 headlines, no topic filter) was redrawn befor
 PERCENT = re.compile(r"\d+(?:\.\d+)?\s*%|\bpercent\b", re.I)
 BAR = 0.60  # share of decided votes S2e1D2 needs (D-142, fixed 2026-12-05 before any vote)
 MIN_VOTES = 60  # decided votes below this: no verdict (D-142)
+# The form contract scoring relies on: one question per pair titled COLUMN; version A answers CHOICES with the bits in key order,
+# version B answers CHOICES_FLIPPED with each pair's bits swapped. Both equal is a tie.
 CHOICES = ("Bit 1", "Bit 2", "Both equal")  # version A: bits shown in key order
 CHOICES_FLIPPED = ("Bit A", "Bit B", "Both equal")  # version B: each pair's bits swapped, so each writer is first in one version
 SIDE_OF = {"Bit 1": "side1", "Bit 2": "side2", "Bit A": "side2", "Bit B": "side1"}  # the label says which version it came from
@@ -89,67 +91,6 @@ def plan(root: pathlib.Path, prompts: list[dict], halves: dict = HALVES, seed: s
         side2 = next(k for k in WRITERS if k != side1)
         out.append({"pair": i, "id": pid, "half": half, "side1": side1, "side2": side2, "bit1": lines[side1], "bit2": lines[side2]})
     return out
-
-
-def from_key(root: pathlib.Path, prompts: list[dict], key: dict) -> list[dict]:
-    """The frozen plan's pairs with their bits, read back from the writers' files."""
-    by_id = {p["id"]: p for p in prompts}
-    return [{**k, "bit1": se.first_thread(se.bit_of(root, WRITERS[k["side1"]], by_id[k["id"]])),
-             "bit2": se.first_thread(se.bit_of(root, WRITERS[k["side2"]], by_id[k["id"]]))} for k in key["pairs"]]
-
-
-def numbered(lines: list[str]) -> str:
-    return "\n".join(f"{i}. {x}" for i, x in enumerate(lines, 1))
-
-
-VERSIONS = 2  # forms with different pair orders: Forms can't shuffle pages, and the user wants one pair per page (D-142)
-
-
-def orders(n_pairs: int, versions: int = VERSIONS, seed: str = SEED) -> list[list[int]]:
-    """Each version's page order: the second is the first reversed, so every pair sits early in one version and late in the other."""
-    first = list(range(1, n_pairs + 1))
-    random.Random(seed + "-order").shuffle(first)
-    return [first, first[::-1]][:versions]
-
-
-def form_script(pairs: list[dict], versions: int = VERSIONS) -> str:
-    data = json.dumps([{"n": p["pair"], "a": numbered(p["bit1"]), "b": numbered(p["bit2"])} for p in pairs], ensure_ascii=False, indent=1)
-    names = [chr(ord("A") + v) for v in range(versions)]
-    return f"""// Builds {versions} versions of the "Which robot bit is funnier?" Google Form ({", ".join(names)}), each with its own response sheet.
-// Same 12 pairs, one per page; B has the pages in reverse order and each pair's two bits swapped (labelled Bit A / Bit B). Hand people sitting together different versions.
-// script.google.com -> New project -> paste this -> Run createForms -> allow access -> copy the links from the log.
-const PAIRS = {data};
-const ORDERS = {json.dumps(orders(len(pairs), versions))};
-const NAMES = {json.dumps(names)};
-
-function createForms() {{
-  const byN = {{}};
-  PAIRS.forEach(p => byN[p.n] = p);
-  ORDERS.forEach((order, v) => {{
-    const title = 'Which robot bit is funnier? (' + NAMES[v] + ')';
-    const form = FormApp.create(title)
-      .setDescription('A robot comedian wrote each of these short stand-up bits. Each page shows two bits written for the same ' +
-        'situation. Read both (out loud if you can) and pick the funnier one, or "Both equal". Go with your gut. ' +
-        'About 6 minutes. Anonymous: no names, nothing else is collected.')
-      .setProgressBar(true)
-      .setShuffleQuestions(false)
-      .setAllowResponseEdits(false)
-      .setCollectEmail(false);
-    order.forEach((n, i) => {{
-      const p = byN[n];
-      if (i > 0) form.addPageBreakItem().setTitle((i + 1) + ' of ' + order.length);
-      // the question title stays 'Pair n' so every version's sheet has the same columns for scoring
-      form.addMultipleChoiceItem().setTitle('Pair ' + p.n + ': which is funnier?')
-        .setHelpText(v === 0 ? 'BIT 1\\n' + p.a + '\\n\\nBIT 2\\n' + p.b : 'BIT A\\n' + p.b + '\\n\\nBIT B\\n' + p.a)
-        .setChoiceValues(v === 0 ? {json.dumps(list(CHOICES))} : {json.dumps(list(CHOICES_FLIPPED))}).setRequired(true);
-    }});
-    const ss = SpreadsheetApp.create(title + ' (responses)');
-    form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
-    Logger.log('Version ' + NAMES[v] + ' link: ' + form.getPublishedUrl());
-    Logger.log('Version ' + NAMES[v] + ' responses: ' + ss.getUrl());
-  }});
-}}
-"""
 
 
 def make(root: pathlib.Path, prompts: list[dict], out=print) -> pathlib.Path:
@@ -247,7 +188,7 @@ def table(r: dict) -> str:
 
 def main(argv=None, root: pathlib.Path | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m sim.writer_vote", description=__doc__.split("\n")[0])
-    ap.add_argument("sub", choices=("make", "form", "score", "power"))
+    ap.add_argument("sub", choices=("make", "score", "power"))
     ap.add_argument("--csv", action="append", help="one per form version")
     ap.add_argument("--record", action="store_true")
     a = ap.parse_args(argv)
@@ -258,10 +199,6 @@ def main(argv=None, root: pathlib.Path | None = None) -> None:
         return
     if a.sub == "make":
         make(root, se.pool_eval(root))
-        return
-    if a.sub == "form":
-        sys.stdout.reconfigure(encoding="utf-8")  # Windows redirects stdout as cp1252; the bits have em dashes
-        print(form_script(from_key(root, se.pool_eval(root), json.loads((vote_dir(root) / "key.json").read_text(encoding="utf-8")))))
         return
     if not a.csv:
         raise SystemExit("score needs --csv (the form's responses, downloaded as CSV)")

@@ -1,4 +1,4 @@
-"""Exp 51 (D-142): the blind B-against-S2e1D2 form. Fake eval bits, no network."""
+"""Exp 51 (D-142): the blind B-against-S2e1D2 vote (the form itself lives outside the repo). Fake eval bits, no network."""
 import csv
 import json
 import pathlib
@@ -35,16 +35,12 @@ def test_plan_is_seeded_skips_prompts_missing_a_writer_and_keeps_each_side_with_
         assert p["bit1"][0].startswith(wv.WRITERS[p["side1"]]) and p["bit2"][0].startswith(wv.WRITERS[p["side2"]])
 
 
-def test_make_freezes_the_plan_and_the_form_has_no_name_field(tmp_path, monkeypatch):
+def test_make_freezes_the_plan_and_writes_no_form(tmp_path, monkeypatch):
     prompts = fake_root(tmp_path, monkeypatch)
     d = wv.make(tmp_path, prompts, out=lambda *_: None)
     key = json.loads((d / "key.json").read_text(encoding="utf-8"))
     assert key["bar"] == 0.60 and key["min_votes"] == 60 and len(key["pairs"]) == 12 and "bit1" not in key["pairs"][0]
     assert not (d / "make_form.gs").exists()
-    pairs = wv.from_key(tmp_path, prompts, key)
-    assert [p["bit1"] for p in pairs] == [p["bit1"] for p in wv.plan(tmp_path, prompts)]
-    gs = wv.form_script(pairs)
-    assert "Your name" not in gs and "Both equal" in gs and "setCollectEmail(false)" in gs and r"'BIT 1\n'" in gs and "addPageBreakItem" in gs
     with pytest.raises(SystemExit):
         wv.make(tmp_path, prompts, out=lambda *_: None)
 
@@ -87,14 +83,10 @@ def test_power_matches_the_binomial():
     assert wv.p_meets_bar(0.5, 85) < 0.05 and wv.p_meets_bar(0.65, 85) > 0.8 and abs(wv.p_meets_bar(0.6, 1) - 0.6) < 1e-9
 
 
-def test_versions_cover_every_pair_in_different_orders_and_score_merges_their_sheets(tmp_path):
-    a, b = wv.orders(12)
-    assert sorted(a) == sorted(b) == list(range(1, 13)) and a != b and a != list(range(1, 13))
+def test_score_merges_both_versions_sheets_and_reads_flipped_labels(tmp_path):
     key = {"bar": 0.6, "min_votes": 1, "pairs": [{"pair": n, "side1": "S2e1D2", "side2": "B"} for n in range(1, 13)]}
     write_csv(tmp_path / "a.csv", [{1: "Bit 1"}])
     write_csv(tmp_path / "b.csv", [{1: "Bit A"}, {2: "Bit B"}, {3: "Bit 1"}])  # B shows side2 first: "Bit A" is side2
     r = wv.score([tmp_path / "a.csv", tmp_path / "b.csv"], key)
     assert r["raters"] == 4 and (r["S2e1D2_wins"], r["B_wins"]) == (3, 1)
-    gs = wv.form_script([{"pair": n, "bit1": ["x"], "bit2": ["y"]} for n in range(1, 13)])
-    assert '"Bit A", "Bit B", "Both equal"' in gs and "'BIT A" in gs and "+ p.b + " in gs and "percent" in wv.PERCENT.pattern
     assert not wv.on_topic(["a 50 percent chance"]) and wv.on_topic(["percentage of nothing"])
