@@ -178,9 +178,9 @@
 
 .chip,
 .chipOn {
-  padding: 8px 14px;
+  padding: 8px;
   border: 2px solid var(--border-dim);
-  border-radius: 999px;
+  border-radius: 50%;
   cursor: pointer;
   font-size: 0.9rem;
 }
@@ -473,9 +473,9 @@
   align-items: center;
   gap: 6px;
   margin: -8px auto 4px;
-  padding: 8px 14px;
+  padding: 8px;
   border: 2px solid var(--border-dim);
-  border-radius: 999px;
+  border-radius: 50%;
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
@@ -484,12 +484,6 @@
 .pause[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-.pauseKey {
-  font: inherit;
-  font-size: 0.7rem;
-  opacity: 0.6;
 }
 
 .modeSwitch {
