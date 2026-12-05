@@ -1321,3 +1321,47 @@ python -m sim.material score --exp 47 --record
 python -m sim.material versus --exp 47                                  # B against S2, then --record
 ```
 The fetch is pinned by step 1; later steps reuse the date in the record and refuse if that file is gone or changed. Step 2 refuses with "no prize: stop" when arm A is at 15% or less (`--force` overrides). `review` refuses when the hardware bar was not met.
+
+## S2e1 against every writer, judged by Claude Opus (Exp 49)
+
+![Exp 49: how often Opus prefers S2e1 to each writer, raw and at equal length](../reports/figures/decision-plot/exp49-tourney.png)
+
+Decision: [D-139](agent/decisions-detail.md#d-139). Raw: `reports/metrics/writer_tourney.json`, `reports/metrics/s2_eval_metrics.json`. Code: `sim/writer_tourney.py`, `sim/s2_eval.py metrics`. Setup: S2's 60 held-out prompts, each writer's first clean thread, Exp 37's Opus judge asked in both orders; a pair counts only when both orders agree. No `audience.yaml` value is involved.
+
+**Answer: Opus prefers B, S2e1D and S2e1D2 to S2e1, also at equal length; S2e1 ties the rest.** Reported only; it gates nothing.
+
+| Opponent | S2e1 wins (95% range) | At equal length (95% range) | Near-equal length: S2e1 wins | Words per thread, opponent (S2e1 83) |
+|---|---|---|---|---|
+| A (base) | 20 of 48, 42% (29% to 56%) | 42% (28% to 57%) | 14 of 27 | 88 |
+| B | 8 of 52, 15% (8% to 28%) | 21% (9% to 35%) | 1 of 13 | 110 |
+| C | 21 of 51, 41% (29% to 55%) | 41% (28% to 55%) | 13 of 28 | 85 |
+| S | 24 of 50, 48% (35% to 61%) | 51% (36% to 65%) | 12 of 24 | 89 |
+| S2 | 19 of 42, 45% (31% to 60%) | 45% (30% to 59%) | 11 of 26 | 83 |
+| S2e4 | 23 of 53, 43% (31% to 57%) | 43% (30% to 57%) | 13 of 29 | 82 |
+| S2e1D | 3 of 46, 7% (2% to 18%) | 10% (0% to 24%) | 1 of 9 | 120 |
+| S2e1D2 | 4 of 50, 8% (3% to 19%) | 12% (3% to 25%) | 1 of 15 | 114 |
+
+**Length.** Opus favours the longer thread: each doubling of S2e1's words multiplies its odds of winning by about 3 (interval 1.5 to 6.5). "At equal length" fits one shared length effect across opponents and reads off each opponent's win rate with equal lengths. "Near-equal" counts only pairs within 1.2x of each other's length, with no model. Both agree: length does not explain B's or the DPO writers' wins. S2e1 was the longer thread in only 2 and 3 of the DPO pairs, so their equal-length numbers lean on the shared slope.
+
+**Code metrics (no judge).**
+
+| Writer | Safe threads | Opener repeats | Words per line |
+|---|---|---|---|
+| A (base) | 88% | 29% | 17.6 |
+| S2e1 | 89% | 37% | 16.7 |
+| B | 76% | 45% | 22.0 |
+| C | 85% | 8% | 16.9 |
+| S2e1D | 73% | 67% | 23.9 |
+| S2e1D2 | 81% | 40% | 22.7 |
+
+S2e1 does not repeat openers less than A (+8 points, interval -10 to +26), so D-132's repeats bar is not met. DPO costs safety.
+
+**Reading.** Opus ranks B and the DPO writers above S2e1. That is Claude's taste: Opus matched the user on 47% of their pairs (Exp 37). The default writer stays the user's call.
+
+How to run it (`ANTHROPIC_API_KEY` in `backend/.env`; nothing is spent without `--yes`, answers are cached):
+```
+python -m sim.s2_eval metrics --record --env-file backend/.env
+python -m sim.writer_tourney judge --model opus --env-file backend/.env        # prints the cost
+python -m sim.writer_tourney judge --model opus --yes --env-file backend/.env
+python -m sim.writer_tourney score --model opus --record
+```
