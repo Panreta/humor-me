@@ -266,3 +266,18 @@ def test_judge_gaps_refuses_a_partly_labelled_arm():
     m.judge_gaps({"a": True, "b": False})
     with pytest.raises(SystemExit, match="no verdict on 1 of 2"):
         m.judge_gaps({"a": True, "b": None})
+
+
+def test_step1_writers_share_s2_slots_but_not_its_record_or_folder():
+    for lab, e in m.STEP1_WRITERS.items():
+        assert e.writer == f"humor-qwen3-{lab}" and e.slot_seed == m.EXP47.slot_seed and e.gate
+        assert e.name != m.EXP47.name and m.EXP_NUMBER[e.name] == 47
+        assert m.digest(exp=e) != m.digest(exp=m.EXP47)  # the writer feeds the digest, so the run folder differs
+
+
+def test_versus_pairs_b_against_s2_on_topic_slots_only():
+    e = m.VERSUS
+    assert e.arms == ("A", "V") and e.tonight and e.pair_seed != m.EXP47.pair_seed
+    recs = [{"slot": f"s0b{b}", "arm": arm, "premise": "p", "lines": []} for b in range(8) for arm in ("A", "V")]
+    drawn = m.pairs(recs, exp=e)
+    assert drawn and all(not m.is_news(m.slot_bit(p["slot"])) for p in drawn)

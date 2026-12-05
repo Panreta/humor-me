@@ -1,0 +1,3 @@
+{"params": {"folder": "versus-run-3268c510-run-16e8e153", "pair_seed": 4702, "tonight_date": "2026-11-30", "tonight_sha": "32122c50daad"}, "results": {
+  "metric2": {"asked": 20, "answered": 20, "complete": true, "funnier": {"V_wins": 4, "A_wins": 9, "ties": 7, "bar": 10, "passes": false}, "character": {"V_wins": 4, "A_wins": 9, "ties": 7, "V_share": 0.2, "wilson95": [0.0806563532712, 0.41602172202575993]}, "short": false}
+}}

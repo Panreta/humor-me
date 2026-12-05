@@ -134,6 +134,8 @@ HEADLINES_PER_SHOW = 2  # bits 2 and 6
 NGRAM = 8
 EXP47 = Exp("material_everyday", "exp47", "exp47", "E", app_material.EVERYDAY_ONLY, 47, 47, tonight=True, writer=S2_WRITER, gate=True)
 EXPS = {"33": EXP33, "34": EXP34, "47": EXP47}
+# Exp 47 with other writers (user, 2026-12-02): same slots and pinned fetch as S2's run, own run folder and record.
+STEP1_WRITERS = {lab: dataclasses.replace(EXP47, name=f"material_everyday_{lab}", writer=f"humor-qwen3-{lab}") for lab in ("S", "B")}
 
 HARDWARE_JUDGE = """You label stand-up material. You get the premise and five lines of one bit, written for a robot comedian.
 
@@ -840,8 +842,8 @@ def stored(exp: Exp = EXP33) -> dict | None:
     return cache.load(exp.name, params(exp=exp))
 
 
-EXP_NUMBER = {EXP33.name: 33, EXP34.name: 34, EXP47.name: 47}
-CLI_FLAG = {EXP33.name: "", EXP34.name: " --exp 34", EXP47.name: " --exp 47"}
+EXP_NUMBER = {EXP33.name: 33, EXP34.name: 34, EXP47.name: 47} | {e.name: 47 for e in STEP1_WRITERS.values()}
+CLI_FLAG = {EXP33.name: "", EXP34.name: " --exp 34", EXP47.name: " --exp 47"} | {e.name: f" --exp 47 --writer {lab}" for lab, e in STEP1_WRITERS.items()}
 
 
 def pct(x) -> str:
@@ -902,9 +904,26 @@ def table(res: dict, exp: Exp = EXP33) -> str:
     return "\n".join(rows)
 
 
+VERSUS = dataclasses.replace(EXP47, name="material_everyday_B_vs_S2", arm="V", pair_seed=4702)  # own seed: not the slots of B's own pairs
+
+
+def versus_records(tonight_sha: str) -> tuple[pathlib.Path, list[dict]]:
+    """D-134 addendum: B with everyday topics (shown as arm A, the incumbent) against S2 with everyday topics (arm V), the same
+    slots and fetch. Both are arm E of their own runs; the answers live in a folder named after both run folders."""
+    bits, out, names = slots(seed=EXP47.slot_seed), [], []
+    for exp, label in ((STEP1_WRITERS["B"], "A"), (EXP47, "V")):
+        directory = run_dir(seed=exp.slot_seed, exp=exp, tonight_sha=tonight_sha)
+        records = gather(directory, bits, exp, a_dir(N_SHOWS, BITS_PER_SHOW, exp))
+        if records is None:
+            raise SystemExit(f"run `python -m sim.material run{CLI_FLAG[exp.name]}` first")
+        out += [{**r, "arm": label} for r in records if r["arm"] == exp.arm]
+        names.append(directory.name)
+    return DATA / f"versus-{names[0]}-{names[1]}", out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=("run", "review", "score"))
+    ap.add_argument("command", choices=("run", "review", "score", "versus"))
     ap.add_argument("--exp", choices=tuple(EXPS), default="33",
                     help="33 (topic and two facts, the default), 34 (topic only) or 47 (everyday topics on the bits with no headline, S2, tonight)")
     ap.add_argument("--arm", choices=("A",), help="47, run: write and label arm A only and say whether arm E has a prize (step 1)")
@@ -912,11 +931,16 @@ def main() -> None:
     ap.add_argument("--tonight-date", help="47: the fetch in data/tonight to pin, YYYY-MM-DD (default: the date in the Exp 47 record, else the latest file)")
     ap.add_argument("--rerun", action="store_true", help="run: recompute from the run folder even if a record exists")
     ap.add_argument("--record", action="store_true", help="score: save the result as the experiment's record")
+    ap.add_argument("--writer", choices=tuple(STEP1_WRITERS), help="47: this writer instead of S2 (its own run folder and record; same slots and pinned fetch)")
     ap.add_argument("--env-file")
     a = ap.parse_args()
     exp = EXPS[a.exp]
     if (a.arm or a.force or a.tonight_date) and not exp.gate:
         ap.error("--arm, --force and --tonight-date belong to --exp 47")
+    if a.writer:
+        if not exp.gate:
+            ap.error("--writer belongs to --exp 47")
+        exp = STEP1_WRITERS[a.writer]
     if a.env_file:
         if not pathlib.Path(a.env_file).is_file():  # load_dotenv skips a missing file silently; the judge then fails on every bit
             ap.error(f"--env-file {a.env_file} does not exist (it is gitignored, so a new worktree has none)")
@@ -925,9 +949,25 @@ def main() -> None:
     os.environ.setdefault("JOKE_WRITER_PROVIDER", "ollama")
     pin, t_rec = {}, None
     if exp.tonight:
-        date, sha, t_rec = resolve_pin(a.tonight_date, exp)
+        date, sha, t_rec = resolve_pin(a.tonight_date, EXP47)  # every writer on S2's pinned fetch
         pin = {"tonight_date": date, "tonight_sha": sha}
         print(f"Tonight fetch pinned: {date}.json (sha {sha}); writer {exp.writer}", flush=True)
+    if a.command == "versus":
+        if exp is not EXP47:
+            ap.error("versus is `--exp 47` alone: it always compares B and S2")
+        directory, records = versus_records(pin["tonight_sha"])
+        directory.mkdir(parents=True, exist_ok=True)
+        if not a.record:
+            review(directory, records, exp=VERSUS)
+        m2 = metric2(records, read_answers(directory), VERSUS)
+        f = m2["funnier"]
+        print(f"S2 funnier in {f['V_wins']} of {m2['asked']} (B {f['A_wins']}, ties {f['ties']}; {m2['answered']} answered); "
+              f"bar: S2 at least {FUNNY_WINS} replaces B: {'met' if f['passes'] else 'not met'}", flush=True)
+        if a.record:
+            if not m2["complete"]:
+                raise SystemExit("not all pairs are answered: run `versus --exp 47` first")
+            cache.save(VERSUS.name, {**pin, "pair_seed": VERSUS.pair_seed, "folder": directory.name}, {"metric2": m2})
+        return
     if a.command == "run":
         p = params(exp=exp, **pin)
         if a.arm:
@@ -940,7 +980,7 @@ def main() -> None:
         stale = prior is not None and prior.get("stage") == "arm_a"  # a step 1 record is not the experiment's result
         res = cache.run_or_load(exp.name, lambda **q: run(exp=exp, force=a.force, **q), rerun=a.rerun or stale, **p)
     elif a.command == "review":
-        directory = run_dir(exp=exp, **{"tonight_sha": pin.get("tonight_sha", "")})
+        directory = run_dir(seed=exp.slot_seed, exp=exp, tonight_sha=pin.get("tonight_sha", ""))  # Exp 47 slots use their own seed
         if exp.gate and not score(exp=exp, tonight_sha=pin["tonight_sha"], tonight_rec=t_rec)["metric1"]["bar"]["passes"]:
             raise SystemExit("Exp 47: the hardware bar (Bar 1) is not met, so the funniness pairs are not judged (a missed first bar cannot be rescued by them)")
         records = gather(directory, slots(seed=exp.slot_seed), exp, a_dir(N_SHOWS, BITS_PER_SHOW, exp))
