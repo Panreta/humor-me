@@ -11,21 +11,25 @@ from sim import s2_eval as se  # noqa: E402
 from sim import writer_vote as wv  # noqa: E402
 
 
-def fake_root(tmp_path, monkeypatch, n=20, missing=()):
-    prompts = [{"id": f"p{i:02d}"} for i in range(n)]
+def fake_root(tmp_path, monkeypatch, n=40, missing=(), hardware=()):
+    prompts = [{"id": f"p{i:02d}", "half": "topic" if i % 2 else "headline"} for i in range(n)]
     def bit_of(root, writer, p):
         if (writer, p["id"]) in missing:
             return None
-        return {"threads": [{"safe": True, "lines": [f"{writer} {p['id']} line {k}" for k in range(5)]}]}
+        extra = " my battery died" if (writer, p["id"]) in hardware else ""
+        return {"threads": [{"safe": True, "lines": [f"{writer} {p['id']} line {k}{extra}" for k in range(5)]}]}
     monkeypatch.setattr(se, "bit_of", bit_of)
     monkeypatch.setattr(se, "eval_sha", lambda prompts: "sha")
     return prompts
 
 
 def test_plan_is_seeded_skips_prompts_missing_a_writer_and_keeps_each_side_with_its_writer(tmp_path, monkeypatch):
-    prompts = fake_root(tmp_path, monkeypatch, missing={("humor-qwen3-B", "p03")})
+    prompts = fake_root(tmp_path, monkeypatch, missing={("humor-qwen3-B", "p03")}, hardware={("humor-qwen3-S2e1D2", "p05")})
     a, b = wv.plan(tmp_path, prompts), wv.plan(tmp_path, prompts)
-    assert a == b and len(a) == wv.N_PAIRS and "p03" not in {p["id"] for p in a}
+    assert a == b and len(a) == wv.N_PAIRS and not {"p03", "p05"} & {p["id"] for p in a}
+    assert sum(p["half"] == "topic" for p in a) == 9 and sum(p["half"] == "headline" for p in a) == 3
+    assert wv.eligible(tmp_path, prompts)[1] == {"clean_both": 39, "off_topic": {"B": 0, "S2e1D2": 1}}
+    assert not wv.on_topic(["I run at 98% uptime"]) and wv.on_topic(["I tried a high five"])
     for p in a:
         assert {p["side1"], p["side2"]} == {"B", "S2e1D2"}
         assert p["bit1"][0].startswith(wv.WRITERS[p["side1"]]) and p["bit2"][0].startswith(wv.WRITERS[p["side2"]])
@@ -88,6 +92,9 @@ def test_versions_cover_every_pair_in_different_orders_and_score_merges_their_sh
     assert sorted(a) == sorted(b) == list(range(1, 13)) and a != b and a != list(range(1, 13))
     key = {"bar": 0.6, "min_votes": 1, "pairs": [{"pair": n, "side1": "S2e1D2", "side2": "B"} for n in range(1, 13)]}
     write_csv(tmp_path / "a.csv", [{1: "Bit 1"}])
-    write_csv(tmp_path / "b.csv", [{1: "Bit 2"}, {2: "Bit 1"}])
+    write_csv(tmp_path / "b.csv", [{1: "Bit A"}, {2: "Bit B"}, {3: "Bit 1"}])  # B shows side2 first: "Bit A" is side2
     r = wv.score([tmp_path / "a.csv", tmp_path / "b.csv"], key)
-    assert r["raters"] == 3 and (r["S2e1D2_wins"], r["B_wins"]) == (2, 1)
+    assert r["raters"] == 4 and (r["S2e1D2_wins"], r["B_wins"]) == (3, 1)
+    gs = wv.form_script([{"pair": n, "bit1": ["x"], "bit2": ["y"]} for n in range(1, 13)])
+    assert '"Bit A", "Bit B", "Both equal"' in gs and "'BIT A" in gs and "+ p.b + " in gs and "percent" in wv.PERCENT.pattern
+    assert not wv.on_topic(["a 50 percent chance"]) and wv.on_topic(["percentage of nothing"])
