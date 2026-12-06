@@ -132,6 +132,7 @@ deliberately separate: a good director must do well even when its guess is wrong
 |---|---|
 | **Episode** | One simulated show: 8 bits × 5 jokes = 40 jokes |
 | **Career** | A run of consecutive shows (300) where the policy keeps learning; one seed = one career |
+| **Per-line update** | Teaching the director after every joke (5 times per bit, each from that joke's laugh level) instead of once per bit from the bit's average. The mode is still picked once per bit. Exp 52 found it loses slightly more laughs in the sim |
 | **Oracle** | A policy that knows the room's hidden truth and always picks the best mode for the next bit. Not achievable, and not quite the ceiling, because it doesn't plan around fatigue (see planning optimum) |
 | **Planning optimum** | The best possible sequence of modes for a room, found by checking every path through the show (dynamic programming). It plans around fatigue, which the oracle doesn't, so it scores slightly higher: 50.03 vs 49.20 expected laughs a show (notebook Exp 16) |
 | **Regret / laughs lost** | How many laughs a policy missed compared with the oracle. We report it in laughs (sum of levels) so it reads in audience terms. It compares each choice with the best mode from the policy's own position, so it isn't simply oracle laughs minus policy laughs |
