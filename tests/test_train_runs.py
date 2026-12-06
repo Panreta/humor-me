@@ -79,3 +79,17 @@ def test_pick_rule_lowest_loss_then_earlier_on_a_tie_then_flag_a_falling_chosen(
     r = trn.pick_epoch(by(v(0.65), v(0.60), bad))
     assert r["picked"] == 2 and r["moved_for_logps_chosen"] and r["flagged"] == {1: False, 2: False, 3: True}
     assert trn.pick_epoch(by(v(0.6, margin=0.9, chosen=-0.5), v(0.7)))["picked"] == 1 and trn.pick_epoch({})["picked"] is None
+
+
+def test_curves_keep_entropy_for_every_run_and_rewards_only_for_dpo_smoothed_like_the_loss():
+    sft = state([0.9, 0.8, 0.7], epochs=1, evals=[(1, 0.6)])
+    for i, r in enumerate(x for x in sft["log_history"] if "loss" in x):
+        r["entropy"] = [0.6, 0.4, 0.2][i]
+    sft["log_history"][-1]["eval_entropy"] = 0.5
+    s = trn.summarize(sft, "sft")
+    assert set(s["curves"]) == {"entropy"} and [y for _, y in s["curves"]["entropy"]] == pytest.approx(trn.rolling([0.6, 0.4, 0.2]))
+    assert s["eval_entropy_by_epoch"] == {"1": 0.5}
+    d = dpo_state([v(0.65), v(0.60), v(0.61)])
+    c = trn.summarize(d, "dpo")["curves"]
+    assert set(c) == {"rewards/accuracies", "rewards/chosen", "rewards/rejected"}  # this fake logs no entropy: a metric missing anywhere is left out
+    assert c["rewards/rejected"][0] == [0.5, -0.05] and len(c["rewards/chosen"]) == 6

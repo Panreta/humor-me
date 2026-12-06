@@ -1,4 +1,4 @@
-"""Training runs on Explorer, as numbers: the loss curves of every writer trained (S, B, C, S2 and the 4-epoch S2 run).
+"""Training runs on Explorer, as numbers: the loss, entropy and (DPO) reward curves of every writer trained (S, B, C, S2, the 4-epoch S2 run and S2e1D).
 
 Each run's `trainer_state.json` (its last checkpoint's, downloaded by the user through OOD Files and renamed
 `trainer_state_<run>.json` under `data/dpo/train/runs/`, gitignored) holds the loss at every step. This turns them into one record,
@@ -44,6 +44,9 @@ def rolling(x: list[float], k: int = SMOOTH) -> list[float]:
 
 
 DPO_METRICS = ("loss", "rewards/accuracies", "rewards/margins", "rewards/chosen", "rewards/rejected", "logps/chosen", "logps/rejected")
+# Per-step curves kept beside the loss, smoothed like it: entropy for every run (how sure the model is of its next token; falling
+# means narrower, more repetitive output), and for DPO runs how often it ranks the labelled pick higher and the reward on each side.
+CURVE_METRICS = ("entropy", "rewards/accuracies", "rewards/chosen", "rewards/rejected")
 TIE = 0.01  # D-137: validation losses within this are a tie, the earlier epoch wins
 
 
@@ -100,7 +103,10 @@ def summarize(state: dict, kind: str) -> dict:
            "eval_loss_by_epoch": {str(round(r["epoch"])): r["eval_loss"] for r in evals},
            "final_token_accuracy": float(np.mean([r["mean_token_accuracy"] for r in train[-TAIL:]])) if "mean_token_accuracy" in train[-1] else None,
            "tokens": train[-1].get("num_tokens"),
-           "curve": [[round(r["epoch"], 4), round(v, 4)] for r, v in zip(train, rolling(loss))]}
+           "curve": [[round(r["epoch"], 4), round(v, 4)] for r, v in zip(train, rolling(loss))],
+           "curves": {m: [[round(r["epoch"], 4), round(v, 4)] for r, v in zip(train, rolling([r[m] for r in train]))]
+                      for m in CURVE_METRICS if all(m in r for r in train)},
+           "eval_entropy_by_epoch": {str(round(r["epoch"])): r["eval_entropy"] for r in evals if "eval_entropy" in r}}
     if kind == "dpo":
         out["final_reward_accuracy"] = float(np.mean([r["rewards/accuracies"] for r in train[-TAIL:]]))
         out["final_reward_margin"] = float(np.mean([r["rewards/margins"] for r in train[-TAIL:]]))
