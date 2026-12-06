@@ -356,3 +356,114 @@ def test_the_log_accepts_a_variant_and_a_d117_row_without_one_and_refuses_anothe
     validate(mrow())
     with pytest.raises(ValueError):
         validate(mrow(variant="facts"))
+
+
+# --- the everyday variant (D-134, Exp 47) ---
+
+V2 = [(f"everyday {i}", i in (1, 4), "robot_life" if i >= 6 else "everyday") for i in range(10)]  # 1 and 4 adult; 6 to 9 robot life
+
+
+def emat(seed=1, history=None, topics=None):
+    return material.ShowMaterial(seed, history, facts=FACTS, topics=V2 if topics is None else topics, variant=material.EVERYDAY_ONLY)
+
+
+def tonight_ctx(*gists):
+    from app import tonight
+    return tonight.TonightContext([], None, list(gists))
+
+
+def test_the_everyday_variant_draws_only_everyday_topics_and_never_robot_life_even_after_recycling():
+    m = emat()
+    assert {src for *_, src in m.topics} == {"everyday"} and len(m.topics) == 6
+    seen = []
+    for bit in range(14):  # more bits than topics: the recycled draws stay in the same pool
+        d = m.draw(bit, "mixed")
+        assert d["from"] == "everyday" and d["facts"] == [] and d["variant"] == "everyday" and d["list_id"] == "topics-v2"
+        assert d["sheet_id"] is None and d["topic"] in {t for t, _, src in V2 if src == "everyday"}
+        m.played(bit, d)
+        seen.append(d["topic"])
+    assert len(set(seen[:6])) == 6 and any(m.draw(b, "mixed")["recycled"] for b in (14,))
+
+
+def test_the_everyday_variant_ignores_the_character_cadence():
+    for bit in (0, 1, 4, 7):  # topics-v1's character bits
+        assert emat().draw(bit, "mixed")["from"] == "everyday"
+
+
+def test_the_everyday_variant_skips_adult_topics_outside_standard_ages_and_keeps_them_for_adults():
+    adult = {t for t, a, _ in V2 if a}
+    teen = [emat(s).draw(b, "teens")["topic"] for s in range(10) for b in range(2)]
+    assert not adult & set(teen)
+    assert any(emat(s).draw(0, "mixed")["topic"] in adult for s in range(30))
+
+
+def test_the_everyday_variant_reads_topics_v2_and_keeps_only_its_everyday_entries():
+    m = material.ShowMaterial(1, variant=material.EVERYDAY_ONLY)
+    all_v2 = material.load_topics(material.LIST_ID_V2)
+    assert len(m.topics) == sum(src == "everyday" for *_, src in all_v2) < len(all_v2)
+    assert {src for *_, src in m.topics} == {"everyday"} and m.list_id == "topics-v2"
+    assert material.ShowMaterial(1).list_id == "topics-v1"  # the other variants still read the old list
+
+
+def test_the_setting_everyday_selects_the_variant_and_the_default_stays_off():
+    assert material.variant({"MATERIAL": " Everyday "}) == "everyday" and material.enabled({"MATERIAL": "everyday"})
+    assert material.variant({}) is None and material.variant({"MATERIAL": "0"}) is None
+
+
+def test_the_everyday_request_is_topic_only_with_the_topic_paragraph_and_its_own_generator_id():
+    w = Writer()
+    g = generate.ThreadGenerator(w, material=emat())
+    g.generate("cynic", 0, 0, CTX)
+    system, user = w.calls[0]
+    assert system.endswith("\n\n" + generate.TOPIC_PARAGRAPH) and set(user) == {"venue", "energy", "premises_already_told", "topic"}
+    assert g.generator_id == f"{generate.PROMPT_ID}+mat-everyday-v1:w" and generate.EVERYDAY_SUFFIX == "+mat-everyday-v1"
+    g.set_tonight(tonight_ctx("a gist"))
+    assert g.generator_id == f"{generate.PROMPT_ID}+mat-everyday-v1+tonight-v1:w"
+
+
+def test_a_headline_bit_takes_its_gist_and_neither_draws_spends_nor_logs_an_everyday_topic():
+    w = Writer()
+    g = generate.ThreadGenerator(w, material=emat())
+    g.set_tonight(tonight_ctx("gist one", "gist two"))
+    for bit in (0, 2, 3, 6):
+        g.generate("cynic", bit, 0, CTX)
+        g.played_thread(bit, 0)
+    per_bit = [w.calls[i * generate.K][1]["topic"] for i in range(4)]  # K calls a bit, all with the same request
+    assert per_bit[1] == "gist one" and per_bit[3] == "gist two"
+    assert g.material_row(2) is None and g.material_row(6) is None
+    assert g.material_row(0)["topic"] != "gist one" and g.material_row(3)["variant"] == "everyday"
+    assert g.material._topic_plays == [per_bit[0], per_bit[2]] and len(set(per_bit)) == 4
+    assert g.tonight_use(2) == {"gist": "gist one"} and g.tonight_use(6) == {"gist": "gist two"}
+
+
+def test_a_headline_bit_with_no_gist_left_takes_an_everyday_topic_and_is_logged():
+    w = Writer()
+    g = generate.ThreadGenerator(w, material=emat())
+    g.set_tonight(tonight_ctx("only gist"))
+    for bit in (2, 6):
+        g.generate("cynic", bit, 0, CTX)
+        g.played_thread(bit, 0)
+    assert w.calls[0][1]["topic"] == "only gist" and g.material_row(2) is None
+    row_ = g.material_row(6)
+    assert w.calls[generate.K][1]["topic"] == row_["topic"] != "only gist" and row_["from"] == "everyday" and g.tonight_use(6) is None
+    validate(mrow(**row_))
+
+
+def test_llm_stack_builds_the_everyday_variant(monkeypatch, tmp_path):
+    from app import safety
+    monkeypatch.setattr(safety, "BLOCKLIST_LOCAL", tmp_path / "missing.txt")
+    for name in ("JOKE_WRITER_PROVIDER", "JOKE_WRITER_MODEL", "SAFETY_CHECK_PROVIDER", "SAFETY_CHECK_MODEL", "GEMINI_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", "http://x")
+    monkeypatch.setenv("LLM_MODEL", "m")
+    monkeypatch.setenv("MATERIAL", "everyday")
+    gen = generate.llm_stack("sim")[0]
+    assert gen.material.variant == "everyday" and "+mat-everyday-v1" in gen.generator_id
+    monkeypatch.delenv("MATERIAL")
+    assert generate.llm_stack("sim")[0].material is None
+
+
+def test_the_log_accepts_the_everyday_variant_and_still_refuses_another():
+    validate(mrow(variant="everyday", facts=[], sheet_id=None, list_id="topics-v2"))
+    with pytest.raises(ValueError):
+        validate(mrow(variant="robot_life"))

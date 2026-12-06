@@ -85,10 +85,10 @@ class WebSocketPlayer:
     def __init__(self, send_json, send_bytes, played: asyncio.Queue):
         self.send_json, self.send_bytes, self.played = send_json, send_bytes, played
 
-    async def play(self, wav: bytes, text: str) -> None:
+    async def play(self, wav: bytes, text: str, source: str = "generated", next_text: str | None = None) -> None:
         while not self.played.empty():
             self.played.get_nowait()  # a stray ack must not end this line early
-        await self.send_json({"type": "line", "text": text})
+        await self.send_json({"type": "line", "text": text, "source": source, "next_text": next_text})
         await self.send_bytes(wav)
         await self.played.get()
 
