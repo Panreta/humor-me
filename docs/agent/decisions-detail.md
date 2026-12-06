@@ -2412,3 +2412,41 @@ Decided by the user, 2026-12-05. **Reverses D-139's "no human votes"** for this 
 **What is made up.** Nothing from `audience.yaml`. 12 pairs, the 60% bar and the 60-vote floor are judgment calls, not measured.
 
 **Result.** Pending: no votes yet.
+
+## <a id="d-143"></a>D-143 · 2026-12-05 — Keep one director update per bit, not one per line (Exp 52)
+Branch `feat/per-line-reward`. D-142 / Exp 51 exist on an unmerged PR (default-writer study); D-143 is the next free number here, and `tests/test_docs.py` allows the gap.
+
+**Why.** A planned camera-based reward would arrive per line, not per bit. Before building it, does a director that learns from one reward per joke (5 updates per bit) lose anything against today's one update per bit? The decision unit and the room stay as they are: the mode is still picked once per bit, and `obs` for the next bit still carries the per-bit `last_reward` the env makes. Per-line *decisions* were rejected in Exp 16 (the sim's fatigue makes rotating modes win) and are out of scope.
+
+**Design (fixed before running).** `sim/evaluate_reward_unit.py`, all arms LinUCB with the uniform prior, the same contexts and environment seeds per seed (paired):
+- `per_bit`: today, one `update(obs, a, bit reward)`.
+- `per_line`: the same obs and mode, `update(obs, a, level / 3)` for each of the bit's 5 levels, alpha = BIT_REWARD_SD (0.15) as today.
+- `per_line_alpha`: as `per_line`, alpha = 0.15 x sqrt(5) = 0.34. **Judgment call:** the env draws each joke's noise independently given the mode's mean, so a joke's reward is sqrt(5) noisier than the bit mean. Checked once afterwards, in the shipped room (1,500 shows, one context, random modes): bit-reward sd 0.127, per-joke sd 0.285, ratio 2.24 = sqrt(5). The policy's 0.15 is the repo's rounded-up figure, so 0.34 sits a little above the measured 0.285.
+- `random` as the floor; the oracle loses 0 by definition.
+- Horizons (shows, seeds): (5, 1000), (30, 200), (300, 20). Metrics: laughs lost against the oracle (total per career), laughs per show, and paired differences (per arm minus `per_bit`, one difference per seed, mean +/- 1.96 sd / sqrt(n)). A mean cumulative lost curve over 300 shows is kept for the chart.
+
+**Measure before cut.**
+- **The number that changes the decision:** at 5 shows, a paired change in laughs lost (per-line minus per-bit) that is below zero by more than its CI half-width, i.e. the whole 95% CI left of 0, for `per_line` or `per_line_alpha`. Then per-line is worth adopting, because a per-line camera reward would then cost nothing. Otherwise per-bit stays.
+- **The prize (ceiling):** per-bit LinUCB's own laughs lost against the oracle at 5 shows. Per-line cannot save more than that.
+- **Code check before believing a result:** `tests/test_reward_unit.py` shows the `per_bit` arm reproduces `evaluate_policies.career` exactly (identical laughs and lost arrays), the `per_line` arm calls `update` exactly `jokes_per_bit` times per bit with that bit's obs and mode, and arms with the same policy see identical rooms.
+
+**What is made up.** `audience.yaml` values the result depends on: `dynamics.noise` (1.0, sets how noisy one joke is against the bit mean, hence how much a per-line reward adds to the signal), `fatigue` (0.15 and window 2, sets how much a repeated mode costs, so how much an overconfident director loses), `jokes_per_bit` (5, the number of updates per bit), and the gaps in `base`. **None was varied here.** The result is for this room only; if a camera reward is built, re-run with `noise`, `fatigue` and the `base` gaps varied.
+
+**Result (2026-12-05).** `reports/metrics/reward_unit.json`. Laughs lost against the oracle (mean +/- 95% CI) and the paired change against `per_bit`:
+
+| Shows (seeds) | per_bit | per_line | per_line_alpha | random |
+|---|---|---|---|---|
+| 5 (1,000) | 49.1 +/- 0.6 | 50.0 +/- 0.6 | 54.7 +/- 0.5 | 71.0 +/- 0.7 |
+| 30 (200) | 202.1 +/- 4.9 | 222.5 +/- 5.1 | 225.8 +/- 4.2 | 429.9 +/- 4.1 |
+| 300 (20) | 848 +/- 88 | 886 +/- 94 | 957 +/- 95 | 4,259 +/- 39 |
+
+| Shows | per_line minus per_bit, laughs lost | per_line_alpha minus per_bit, laughs lost | Laughs per show, per_line / per_line_alpha minus per_bit |
+|---|---|---|---|
+| 5 | +0.9 +/- 0.6 | +5.6 +/- 0.7 | -0.16 +/- 0.10 / -0.89 +/- 0.12 |
+| 30 | +20.3 +/- 6.0 | +23.7 +/- 6.0 | -0.44 +/- 0.14 / -0.57 +/- 0.15 |
+| 300 | +38 +/- 98 | +109 +/- 132 | -0.06 +/- 0.21 / -0.17 +/- 0.27 |
+
+- **Verdict: gate not met, per-bit stays.** Ceiling: per-bit loses 49.1 laughs at 5 shows (about 9.8 per show, against 42.8 laughs per show won). Per-line changes it by +0.9 +/- 0.6, so it loses slightly *more*, not fewer; the whole CI sits above 0. Per-line with alpha x sqrt(5) is worse (+5.6 +/- 0.7).
+- **At 30 shows both are worse too** (+20 and +24, CIs above 0). At 300 shows 20 seeds cannot resolve a difference of this size (both CIs include 0), so the long-run cost is unproven either way; the 5-show horizon is the one the demo uses.
+- **Why (proved in review, tested).** Within a bit every joke has the same features, so five per-line updates add 5 x x x^T to A and 5 x (mean reward) x to b: the same data as one per-bit update, counted five times against the unchanged prior (prior_strength 1). Algebraically, `per_line` is exactly per-bit LinUCB with prior_strength 1/5 and alpha 0.15 / sqrt(5); `per_line_alpha` is exactly per-bit with prior_strength 1/5 and alpha 0.15. `tests/test_reward_unit.py::test_per_line_equals_per_bit_with_weaker_prior` checks both on identical laughs-lost arrays. So per-line carries no new information for this director; it only weakens the prior, and the loss is the cost of that weaker prior. The extra noise per joke is not the issue. This holds while jokes in a bit share features; a camera reward with per-joke features (joke position, callback flag) would be a different question.
+- **Reading.** For this sim, per-line rewards give the director no advantage over bit means and a small cost at demo length. A camera reward that arrives per line is best averaged to one reward per bit before `update`, until a run in other rooms (noise, fatigue, base gaps varied) says otherwise.

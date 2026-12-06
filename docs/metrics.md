@@ -1365,3 +1365,20 @@ python -m sim.writer_tourney judge --model opus --env-file backend/.env        #
 python -m sim.writer_tourney judge --model opus --yes --env-file backend/.env
 python -m sim.writer_tourney score --model opus --record
 ```
+
+## One director update per line or per bit (Exp 52)
+
+Same room, same seeds, mode still picked once per bit; only the reward the director learns from changes. Laughs lost
+against the oracle (lower is better), mean and 95% CI; brackets are the paired change against per bit.
+
+| Shows (seeds) | Per bit (today) | Per line | Per line, tuned (alpha x sqrt(5)) | Random |
+|---|---|---|---|---|
+| 5 (1,000) | 49.1 ± 0.6 | 50.0 (+0.9 ± 0.6) | 54.7 (+5.6 ± 0.7) | 71.0 |
+| 30 (200) | 202 ± 5 | 222 (+20 ± 6) | 226 (+24 ± 6) | 430 |
+| 300 (20) | 848 ± 88 | 886 (+38 ± 98) | 957 (+109 ± 132) | 4,259 |
+
+**Reading.** Per line is a little worse at 5 and 30 shows and unresolved at 300, so per bit stays (D-143). Jokes in a
+bit share features, so five per-line updates are the same evidence counted five times: they only weaken the
+director's starting guess. Depends on `audience.yaml` `dynamics.noise`, `fatigue` and the `base` gaps, none varied.
+
+How to run it: `python -m sim.evaluate_reward_unit` (about 2 minutes, 4 workers).
