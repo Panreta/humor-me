@@ -113,3 +113,43 @@ def test_repeat_names_keep_the_earliest_entry_across_both_sheets_and_blank_names
     f = tmp_path / "skip.txt"
     f.write_text("# the user's own entry" + chr(10) + "  Sam   Lee  # not blind" + chr(10) * 2, encoding="utf-8")
     assert wv.skip_names(f) == {"sam lee"} and wv.skip_names(tmp_path / "missing.txt") == set()
+
+
+def test_one_off_topic_line_in_either_bit_drops_the_prompt_and_counts_against_that_writer(tmp_path, monkeypatch):
+    # the filter reads every line, not the opener: a closer about a battery or a middle line with a percentage is enough
+    tails = {("humor-qwen3-B", "p02"): {4: "then my battery died"},
+             ("humor-qwen3-S2e1D2", "p07"): {2: "a 40% chance"},
+             ("humor-qwen3-B", "p09"): {1: "my data plan"}, ("humor-qwen3-S2e1D2", "p09"): {3: "100 percent sure"}}
+    prompts = [{"id": f"p{i:02d}", "half": "topic" if i % 2 else "headline"} for i in range(40)]
+    def bit_of(root, writer, p):
+        swap = tails.get((writer, p["id"]), {})
+        return {"threads": [{"safe": True, "lines": [swap.get(k, f"{writer} {p['id']} line {k}") for k in range(5)]}]}
+    monkeypatch.setattr(se, "bit_of", bit_of)
+    usable, rates = wv.eligible(tmp_path, prompts)
+    assert {"p02", "p07", "p09"}.isdisjoint(p["id"] for p, _ in usable) and len(usable) == 37
+    assert rates == {"clean_both": 40, "off_topic": {"B": 2, "S2e1D2": 2}}
+    assert not {"p02", "p07", "p09"} & {p["id"] for p in wv.plan(tmp_path, prompts)}
+
+
+def test_score_command_leaves_out_names_in_the_local_skip_file_also_when_recording(tmp_path, monkeypatch, capsys):
+    # the user is not blind to these writers (D-142): the CLI must read the skip file, not only score() when handed a set
+    from sim import cache
+    forms = tmp_path / "forms"
+    forms.mkdir()
+    monkeypatch.setattr(wv, "FORMS", forms)
+    monkeypatch.setattr(cache, "METRICS", tmp_path / "metrics")
+    key = {"bar": 0.6, "min_votes": 1, "pairs": [{"pair": n, "side1": "S2e1D2", "side2": "B"} for n in range(1, 13)]}
+    (forms / wv.KEY_NAME).write_text(json.dumps(key), encoding="utf-8")
+    (forms / wv.SKIP_NAME).write_text("Pat Doe" + chr(10), encoding="utf-8")
+    cols = ["Timestamp", "Name (optional)", wv.COLUMN.format(n=1)]
+    with open(tmp_path / "a.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, cols)
+        w.writeheader()
+        w.writerow({"Timestamp": "12/5/2026 15:00:00", "Name (optional)": "pat doe", cols[2]: "Bit 2"})
+        w.writerow({"Timestamp": "12/5/2026 15:01:00", "Name (optional)": "", cols[2]: "Bit 1"})
+    wv.main(["score", "--csv", str(tmp_path / "a.csv")])
+    assert "1 people (0 repeat entries dropped, 1 skipped by name)" in capsys.readouterr().out
+    wv.main(["score", "--csv", str(tmp_path / "a.csv"), "--record"])
+    rec = json.loads((tmp_path / "metrics" / "writer_vote.json").read_text(encoding="utf-8"))["results"]
+    assert (rec["raters"], rec["skipped_by_name"], rec["S2e1D2_wins"], rec["B_wins"]) == (1, 1, 1, 0)
+    assert "pat" not in json.dumps(rec).lower()
