@@ -1939,6 +1939,8 @@ Decided by the user, 2026-11-28, after Exp 38. The bar and the plan below are se
 
 **Judgment calls, not measured.** 15 pairs per comparison (Exp 38's count; enough only for a large gap); reusing A's and B's bits (same prompts, so B against S is paired the same way as Exp 38's pairs); Exp 38's bar for both comparisons; S served with B's Modelfile. **Not controlled:** you have seen B's and A's style in Exp 38's 30 pairs, so the votes are not blind to style, only to which pair is which.
 
+**Addendum (2026-12-04, D-139): the pending votes are replaced.** The user dropped all human votes. Exp 41's 30 blind votes (S against A, B against S): 4 were answered, they stay in the file and are reported as "4 answered, not analysed". `sft_eval score` now works with no complete votes (judge-only): Opus and Haiku on both comparisons, the votes marked "dropped, D-139". Nothing above is rewritten; see [D-139](#d-139) for the two measures that replace it (code metrics for every writer, and a Claude-judge tournament around S2e1), both reported only.
+
 ## <a id="d-127"></a>D-127 · 2026-11-28 — The operator picks the live joke writer per show; humor-qwen3-B is the default (user)
 Decided by the user, 2026-11-28, after Exp 38. The list, its order and the default are the user's call.
 
@@ -2080,6 +2082,8 @@ Decided by the user, 2026-12-01: regenerate the SFT data with a topic on every b
 
 - **Training record (2026-12-02).** `python -m sim.train_runs --record` -> `reports/metrics/train_runs.json`: each run's last-checkpoint `trainer_state.json`, downloaded by the user through OOD Files (scp cannot do Explorer's SSO login), as numbers only. S (sft_B, 182 steps, 2 epochs): loss 0.956 to 0.506, mean 0.564. S2 (218 steps, 2 epochs): 0.965 to 0.450, mean 0.534. S2 run 4 epochs (436 steps): train loss to 0.233 while validation loss went 0.596, 0.612, 0.674, 0.729 by epoch. B (DPO, 186 steps, 1 epoch): mean 0.546, matching the figure recorded at training; final reward accuracy 0.85, margin 1.22. C (DPO, 45 steps, 3 epochs, 119 pairs): mean 0.516, final reward accuracy 0.97 (it fits its training pairs almost perfectly). A is the untrained base: no run. Earlier runs had no committed training record, only a sentence in the docs; this one covers them all. Judgment calls, not measured: a 10-step rolling mean for the curves and the last 10 steps for "final".
 
+**Addendum (2026-12-04, D-139): S2e1 against A is no longer a vote.** The user dropped all human votes. The 15 blind votes (bar 10 of 15) are not run; the bench's code metrics, now over every writer with bits, and the tournament replace them. `plan`, `bar`, `vote` and `score` in `sim/s2_eval.py` stay callable but are unused. Nothing above is rewritten; see [D-139](#d-139) for the two measures that replace it (code metrics for every writer, and a Claude-judge tournament around S2e1), both reported only.
+
 ## <a id="d-133"></a>D-133 · 2026-12-01 — Filter S2's data for funniness and connectedness, with a judge calibrated once on the user's 80 answers (Exp 45) (user)
 Decided by the user, 2026-12-01: the writer stays qwen3:4b-instruct; add a funniness filter to the S2 data; the user does a one-time calibration (40 bits at first; 80, with a pre-registered top-up to 120, later the same day). Added the same day: every exported bit must be connected, one bit that builds line to line like writer B's output, using the already-trusted judge v2 instead of a new rubric. D-130 and D-131 are on other branches; this branch uses D-132 and D-133. Same PR as D-132 (data side); the user runs every paid step.
 
@@ -2173,6 +2177,8 @@ Decided by the user, 2026-12-02; the bars below were confirmed by the user befor
 - **Default not flipped.** The text above says "flip the MATERIAL default in a later commit"; `MATERIAL` is an environment variable, off when unset. Turning it on for B is a later step the user takes, not part of this record.
 - A follow-up, S2e1 against B, was considered and dropped on 2026-12-04 with all further votes; S2e1 is compared by code metrics and a Claude-judge tournament instead (D-139).
 
+**Addendum (2026-12-04, D-139): the S2e1-against-B versus is dropped.** The user dropped all human votes. A versus of S2e1 against B was considered under this entry's everyday-topic work and dropped before it was built; the tournament's S2e1-against-B pair (60 prompts, Opus, both orders) is the measure now, plus 10 informal blind pairs the user may vote on (reported only). Nothing above is rewritten; see [D-139](#d-139) for the two measures that replace it (code metrics for every writer, and a Claude-judge tournament around S2e1), both reported only.
+
 ## <a id="d-135"></a>D-135 · 2026-12-02 — Is it the prompt or SFT that makes qwen3's bits connected? Base and S2, each under gen-v4 and gen-v5, labelled blind by the user (Exp 48) (user)
 
 **Why now.** The user asked whether the connected-bit wording alone, on the untrained base, gives connected bits, and what SFT adds. Nothing measures it yet: Exp 27 tested gen-v4 against gen-v5 on bonsai-2:4b only (judge v2: 52% against 71% connected), and Exp 46 found judge v2 says "connected" to every qwen3 thread, so no judge can score qwen3 here. The user's first idea, a writer prompt built from judge v2's rubric, was dropped: it would be graded by the same judge that says yes to everything, and teaching to the judge's wording would inflate any judge score. The user chose gen-v4 against gen-v5, S2 as the SFT writer, and their own blind labels (2026-12-02).
@@ -2213,6 +2219,71 @@ Paired over the 30 prompts (bootstrap 95%): `prompt_on_base` +3 points (-17 to +
 
 **Outcome.** No change to the live prompt (gen-v5 stays; it costs nothing and is not worse). Connection work by prompt wording stops on qwen3. If the remaining third matters, it needs a measure first: no judge is trusted on qwen3 (Exp 46), so D-131's structure term would need a code measure or the user's labels as the reward check. **Limits:** one rater, 30 prompts; a gain under about 20 points either way cannot be seen; the heard-once rule is stricter than Exp 46's (80% one bit there, on base gen-v5 training threads); gen-v4 still asks for tags and a callback, so this compares two connection asks, not ask against none.
 
+## <a id="d-136"></a>D-136 · 2026-12-02 — The training reward is one rating of the whole bit, given after its last line (user)
+Decided by the user, 2026-12-02. **ID gap on purpose:** D-130 to D-135 are on branches that are not merged yet, so D-136 is reserved for this decision even though main's last entry is D-129 (first written as D-135, renumbered 2026-12-04 because PR #105 took D-135 for Exp 48). It amends invariant 5 in CLAUDE.md.
+
+**Problem.** The operator pressed a level 0 to 3 after each of a bit's 5 lines, and `reward_v1` averaged them. The user judges a bit by its whole arc: a dead middle line with a strong closer is still a high bit, and a mean of line labels cannot say that. The same holds for a real audience, where the operator's read of the room at the end of the bit is the better summary.
+
+**Options.**
+
+| Option | For | Against | Chosen |
+|---|---|---|---|
+| (A) Line labels only; reward = a closer-weighted mean of them | No new key press; one formula change | The weights are a guess; it still cannot say "the whole bit was fine"; it is not how the user judges | No |
+| (B) One bit rating only; drop the per-line labels | Simplest for the operator | Loses the input to the mid-bit next-mode guess (`app/predict.py`, D-115) and the line labels used for analysis | No |
+| (C) Both: line labels stay, the bit rating is the reward | Reward matches how the user judges; the guess and the analysis keep their inputs | One more key press per bit; a bit not rated before its timeout teaches nothing | **Yes (the user's)** |
+
+**Mechanism.** After a bit's last line and its hold, the show asks for one rating with the same keys (W, K, Space, D = 3, 2, 1, 0). `source.bit_label` writes a `bit_label` row (`bit, source, level, key, latency_s`; level null on timeout); within a short hold (`bit_label_hold_s`) the last press wins, as for a line. `reward_v2(level) = level / 3`, `reward.VERSION = 2`, and `bit_end` logs `reward_version` 2, the reward and `reward_from: "bit_label"`. The timeout (`bit_label_timeout_s`, 10 s) is the only way to skip: no skip key. A bit not rated in time has no reward and no director update, the same as "too few labels" before; there is no fallback to the line mean. A bit with no line played is not asked. `show_start` logs `audience: "self"` (the user judging alone) or `"room"`, read from an optional `audience` field of the start message (default `self`; the operator UI does not send it yet). The rating is the reward for both. The wait does not hold up the next bit when its mode was guessed (D-115): that bit's preparation started after line 3 and keeps running. When the guess missed or was off, preparation starts after the rating, because the mode needs the update first.
+
+**Replay.** `app.director.bit_reward` is the one function replay uses: a bit with a `bit_label` row takes it (last button row wins, else the last row of any source; a timeout is no reward), a bit without one keeps the v1 line mean, so old sessions keep their meaning. `load_director`, `finished_bits` and the cached-bit pool (`app.cache`) all call it. The live loop uses `reward_v2` on the same level, and a test checks that the director replayed from a log equals the one that learned live. The audience tag is available but nothing filters on it yet.
+
+**Sim.** A simulated room has no model of a whole-bit judgement. `SimRoom.bit_label` gives the rounded mean of the bit's line levels (half up), source `sim`. `sim/env.py` (`AudienceEnv`) is untouched and still rewards the mean, so no sim experiment changes; a sim show through the live loop now learns from the rounded level, which is coarser than the mean. The mid-bit guess (`predict_mode`) still teaches its copy the line-mean partial reward; unchanged.
+
+**Judgment call, not measured:** the 10 s timeout and 1 s hold; rounding half up for the sim room; no skip key; the line-mean floor of 3 labels kept for old logs; replay ignoring the audience tag. **Not an experiment:** no notebook section and no decision-plot entry.
+
+**Planned check (after the user's next shows).** Compare how well three formulas predict the bit rating: the plain line mean, a closer-weighted mean, and the last line alone (Spearman correlation per formula, over the rated bits). If the closer-weighted mean or the last line predicts clearly better than the plain mean, line labels could stand in where a rating is missing; if none does, the rating cannot be rebuilt from lines and stays the only reward.
+
+## <a id="d-137"></a>D-137 · 2026-12-04 — DPO on S2e1 with Haiku's pair labels, on S2's varied prompts, validated by held-out bits and an epoch curve (user)
+Decided by the user, 2026-12-04, before anything is written or trained. Pre-registered here; build only, nothing run. D-136 is reserved for a renumber of PR #107.
+
+**Question.** Does Haiku-judged DPO help on both bases? B (SFT on qwen3's own threads, then DPO on Haiku's pairs) beat the base 11 of 15 (Exp 38, D-123). S2e1 is S2's epoch-1 checkpoint (`data/dpo/train/runs/sft_S2_4ep/checkpoint-109`, varied-topic SFT, D-132): coherent lines, funniness not obvious. Same DPO recipe on that better base, no SFT step. Result writer: **S2e1 after DPO (S2e1D)**, Ollama `humor-qwen3-S2e1D`.
+
+**The B parallel is loose.** B was SFT then DPO on the SFT model, on B's training split (800 bits, mostly hardware and robot bits, which is why S2 was built). S2e1D is DPO only, on a different base and different prompts. So a win or loss is "this recipe on this base and these prompts", not a clean replication of B.
+
+**Prompts (changed by the user on 2026-12-04, from the D-123 pool).** The **whole train split of S2's frozen pool** (`data/dpo-s2/`, topics-v2 plus headline gists): **2,200 bits**, in pool order. The 60 S2 eval prompts stay held out (the eval split is never written here). Why not B's pool: its training split came out almost all hardware and robot bits. These are the prompts S2e1 was SFT'd on: the SFT targets were base-qwen3 threads, while the DPO pairs are S2e1's own threads, so the pairs are on-policy for S2e1. Judgment call, not measured, that the same prompts are fine for DPO after SFT (it may make S2e1 sharper on prompts it has seen than on new ones; the held-out validation bits and the eval prompts are how to see that).
+
+**The base stays checkpoint-109 of the 4-epoch run; no real 1-epoch run is trained (user, 2026-12-04).** Why: switching base would mean rewriting the 2,200 on-policy bits (5 to 7 h) after an Explorer queue, which would push the vote past Dec 7, and #105's one-epoch rule is not met (S2e1 against S2 is within noise). Caveat: at step 109 the cosine learning rate is still about 89% of its peak, and validation loss rose after epoch 1 (overfitting). A real 1-epoch run winds its learning rate down to 0 and moves less from the base, so it might be slightly better. Judgment call, not measured; a limitation, and future work (train it, rewrite the bits with it, repeat).
+
+**More pairs: judgment call, not measured.** B's 800 bits gave 1,484 pairs (1.86 a bit); 2,200 bits should give about 4,000, about 3,700 for training. That more pairs help is not measured. The check is the validation curve: if validation loss keeps falling through epoch 3, the data was not the limit.
+
+**Labels.** Claude Haiku 5.5 with the Exp 36 teach set, both orders, consistent pairs only, up to 3 pairs a bit, exactly as for B (`sim/dpo_train.py` `label_all`; per-writer folder through `dp.bits_folder`, so S2e1's bits and labels live in `data/dpo-s2/bits/train-humor-qwen3-S2e1/` and `data/dpo-s2/labels/`; read in the code, no change needed). Cap, stated now: Haiku agreed with the user on only 52% of consistent pairs (Exp 36), so this teaches **Haiku's taste**, which may not be the user's. Never say "toward the audience's taste".
+
+**Export (DPO only).** `python -m sim.s2_data export --dpo-only --writer humor-qwen3-S2e1` writes `data/dpo/train/dpo_S2e1.jsonl`, `dpo_S2e1_val.jsonl` and `manifest_S2e1.json`, and touches no other file (B's files and S2's SFT files stay). Same pair rules as B (`dt.export_b`: consistent labels only, no byte-identical pair, no pair with a broken-JSON thread); every bit must carry the writer's name. **Validation split by bit, not by pair:** 10% of the bits (seeded `s2e1-dpo-val-v1`, about 220), every pair of a held-out bit goes to the val file; pairs of one bit share threads, so a pair-level split would leak. The held-out bit ids are frozen in the manifest before training, with row counts for both files. **Reported numbers, not a gate:** the hardware share of the chosen first lines (S2's bar: at most 15%) and the opener-stem shares (S2's bars: top stem at most 5%, top four at most 20%), over the train pairs and over the distinct chosen threads.
+
+**Training (Explorer, the user runs it).** Merge `sft_S2_4ep/checkpoint-109` into an fp16 base, then DPO with B's hyperparameters (beta 0.1, learning rate 1e-5, LoRA r 16, accumulation 8) **for 3 epochs with an eval and a checkpoint at the end of every epoch, all kept** (`explorer/dpo_B.sbatch` with `ADAPTER`, `MERGED`, `DATA`, `OUT`, `VAL`, `EPOCHS`; B's defaults are unchanged). One knob at a time: beta stays 0.1 and is a separate decision if the curve says so. About 90 min an epoch, 4.5 h for three (an estimate, B's 32 min for 1,484 pairs scaled by pairs and padded for eval), inside the partition's 8 h limit and the job's 7.5 h stop; a cut job resumes from the last epoch checkpoint with the same command. Logged per epoch, train and validation: loss, `rewards/accuracies`, `rewards/margins`, `rewards/chosen`, `rewards/rejected`, `logps/chosen`, `logps/rejected` (`sim/train_runs.py` records them for `S2e1D` in `reports/metrics/train_runs.json`). A falling `logps/chosen` is the failure B showed (its chosen reward went negative), so it gets its own line.
+
+**Epoch pick rule (fixed before training).** Take the checkpoint with the lowest validation loss; epochs within 0.01 of that loss tie and the earlier one wins. Flag a pick whose validation `logps/chosen` has fallen below its starting value by more than the margin gained (with the reference fixed, `rewards/chosen` is beta times the change in `logps/chosen` and `rewards/margins` beta times the gain in the gap, so the test is `-rewards/chosen > rewards/margins`); a flagged pick moves to the earlier epoch. Only the picked checkpoint is merged to GGUF as S2e1D. **Validation loss measures fit to Haiku's picks, not funniness**: the vote decides adoption, the curve only picks the epoch.
+
+**Eval (pre-registered; built in a later PR, after #105's re-point lands).** 60 bits on S2's 60 eval prompts; **15 blind votes, S2e1D against S2e1**; **bar 10 of 15**, fixed before any vote. Also reported: opener repeats and safety pass, paired against S2e1. Readings fixed now: **met means DPO helped on the varied base; not met means not shown.** (At 15 pairs a coin flip passes 15% of the time and a writer that truly wins 70% passes 72%; D-123's table.) D-123 found the longer bit won, so report bit length in the pairs too.
+
+**Time budget.** The demo is Dec 8. Writing 2,200 bits (about 5 to 7 h, resumable overnight), labelling (about $2.6), DPO (about 4.5 h), GGUF, then the vote leave little room: **S2e1D goes into the demo only if its vote is done by Dec 7.** Otherwise it is a report result.
+
+**Options and trade-offs.**
+| Option | For | Against | Chosen |
+|---|---|---|---|
+| (a) B's pool (800 bits) | Same prompts as B; the live request path | Almost all hardware and robot bits; not the data S2 exists to fix | No |
+| (b) S2's first 800 bits | Same size as B; about 3 h less writing | Fewer pairs; the user chose more | No |
+| (c) S2's whole train split (2,200) | Varied prompts; about 4,000 pairs; a validation set is affordable | 5 to 7 h writing, about $2.6 labels, 4.5 h training | **Yes** |
+| (d) SFT first, as B | Closest to B | S2e1 already is the SFT step; another SFT is a new variable | No |
+| (e) One epoch, no validation | 30 min | Cannot say how much DPO is right; B's chosen reward went negative | No: 3 epochs, pick by validation |
+
+**What is not controlled.** The base is a mid-schedule checkpoint, not a finished 1-epoch run (above); one Haiku judge's taste; S2e1D against S2e1 only (not against B or the base); one person's 15 votes; Q4_K_M quantisation may move the trained writer a little.
+
+**Commands.** In order, with time and cost, in `explorer/README.md` rows 43 to 52. The PR runs none of them.
+
+**Addendum (2026-12-04): the vote is replaced (D-139).** The user dropped all further human votes. S2e1D vs S2e1 is reported by the D-139 code metrics and the Opus star tournament instead (S2e1D joins both once its bits exist). Nothing is gated; the demo writer is the user's call.
+
+**Result (2026-12-05): trained; every epoch flagged; epochs 1 and 2 both merged (user).** Export: 4,940 labelled pairs, 1,330 dropped (the two orders disagreed), 3,610 kept: 3,229 train and 381 validation from 220 held-out bits. Chosen first lines: hardware 5.5% (bar 15%, fine); opener stems 27% "I just" and 64% top 4, but the rejected side is the same (26%, 64%), so DPO gets no push on openers either way. Training: 1,212 steps over 3 epochs in 2 h 33 min (estimate 4.5 h). Validation, epochs 1 / 2 / 3: loss 0.530 / 0.490 / 0.521, reward accuracy 75.1% / 76.6% / 76.4%, margin 1.52 / 1.94 / 2.36, rewards/chosen -6.97 / -7.25 / -9.33. Lowest loss is epoch 2, but every epoch is flagged (the preferred bits' reward fell by more than the margin gained), so the rule walks back to epoch 1: **S2e1D = epoch 1 (`checkpoint-404`)**. Epoch 2 trades better (drop-to-margin 3.7 against 4.6) and its accuracy gain is inside the interval (about 4 points at 381 pairs), so the user also merges it as **S2e1D2 (`checkpoint-808`)**, chosen after seeing the curve and labelled as a check on the epoch choice (D-139 addendum, PR #111). Reading: DPO fit Haiku's preferences on held-out bits (75% against a 50% coin flip) but pushed even the preferred bits down from epoch 1 on (likelihood displacement); epoch 3 overfit. Whether either is funnier is for the tournament. Figure: `reports/figures/dpo/dpo-S2e1D-epochs.png`. GGUFs (Q4_K_M, 2.4 GB each, merged onto `merged_S2e1`; sha256 checked equal on the cluster and the laptop): S2e1D `d04419430a6131fe6d860a46090784550402850c529d11697acbce8c4eaa3de9`, S2e1D2 `8331fa41de252c5b1b6095009ee0aefa46be0dde0a1d30d5a332a8f30d63564f`. The training record is in `reports/metrics/train_runs.json` (`sim.train_runs --record`, 2026-12-05): its per-epoch validation numbers match the ones above.
+
 ## <a id="d-138"></a>D-138 · 2026-12-04 — Lines are hidden from the audience by default; a debug mode shows them like synced lyrics, placeholders in another colour (user, light log)
 
 **Feedback (2026-12-04).** Professor A wants the spoken line shown like song lyrics (current line lit, previous and next greyed) and placeholder lines in a different colour so a debug run tells them apart. Professor B says the audience should not read the jokes: reading kills them compared with hearing them.
@@ -2224,3 +2295,138 @@ Paired over the 30 prompts (bootstrap 95%): `prompt_on_base` +3 points (-17 to +
 **Judgment call, not measured.** Not measured: the colours, the three-line layout and the source names. `next_text` can differ from what plays if that line later fails to render or falls to the bank.
 
 **Layout follow-up (the user, 2026-12-04, before merge).** Pause and the debug button competed for attention under the reaction keys. Pause is now a round icon right under the wave (it stops the audio; tooltip and screen-reader label "Pause (P)" / "Resume (P)"), and debug is a small "Lines" switch in the top-right corner (a setting, not an action). Neither takes focus or a key. Judgment call, not measured.
+
+## <a id="d-139"></a>D-139 · 2026-12-04 — Drop all human votes; compare S2e1 with every writer by code metrics and a Claude-judge tournament (Exp 49) (user)
+Decided by the user, 2026-12-04. The user wants to see how S2e1 (`humor-qwen3-S2e1`) compares with the other writers **without voting**. Two measures replace the votes. **Both are reported results, not adoption gates**: no number here selects, adopts or rejects a writer. The demo writer is the user's judgment call, informed by them. Everything below is fixed before any bit or judge answer for it exists.
+
+**What D-139 replaces (pending human votes).**
+
+| Entry | Pending vote | State |
+|---|---|---|
+| D-126 / Exp 41 | S against A, B against S (30 blind pairs) | 4 of 30 answered; they stay in the file, reported as "4 answered, not analysed" |
+| D-132 addendum | S2e1 against A (15 pairs, bar 10 of 15) | not run |
+| D-137 (branch `feat/s2e1-dpo`, #108) | S2e1D against S2e1 (15 pairs) | not run; its pointer addendum is added on that branch |
+| considered under D-134, dropped before it was built | S2e1 against B | never built; the tournament's S2e1-against-B pair covers it |
+
+Each of D-126, D-132 and D-134 got a one-line pointer addendum to this entry. Nothing in them was rewritten.
+
+**Measure 1: code metrics across all writers (`sim/s2_eval.py`, the #105 bench).** Writers: A (`qwen3:4b-instruct`), B, C, S, S2, S2e1, S2e4 and later S2e1D (allowed to be missing). Each writes S2's 60 eval prompts through `s2_eval write` (any Ollama name; one writer served at a time). The table covers every writer that has bits: opener repeats, distinct stems, top stem, top four, hardware share, safe threads, words per line, and connected rate (reported, labelled "untrusted by Exp 46"). Paired intervals against A are kept (prompts resampled, same resample for both writers), now also for B, C and S2e1D; S stays a descriptive row, not compared (different training data, D-132 addendum). `WRITERS` gained B, C and S2e1D, and a writer with no bits is left out, so existing records stay readable. `plan`, `bar`, `vote` and `score` are kept callable and print that they are unused. The repeats gate in the table (opener repeats lower than A's beyond the interval, safety not lower) is a code measure, reported, not a rule.
+
+**Measure 2: the Claude-judge star tournament (`sim/writer_tourney.py`).**
+- **Pairs:** S2e1 against each of A, B, C, S, S2, S2e4 (and S2e1D when its bits exist) on S2's 60 eval prompts. Per prompt, each writer's first clean (safe, usable) thread, the bench's rule. A prompt where either writer has no usable thread is skipped and counted. A writer with no bits at all is absent, not skipped.
+- **Judge:** Exp 37's, call for call: Opus 5.5 (`dpo_pairs.make_judge_client("opus")`, thinking on), the same system prompt, the 60 teach pairs from the user's ranking, the same schema, and the same judge digest. Both orders (S2e1 is the judge's A in one and B in the other). **A pair counts only when both orders name the same writer**; the rest are reported as inconsistent. `--model haiku` is allowed and labelled circular: B was DPO'd toward Haiku's picks and S2's SFT data was chosen by Haiku.
+- **Cache:** one file per call under `data/dpo-s2/tourney/<judge>-<digest>/`, keyed by a hash of the two threads' text and the order, so a rerun costs nothing and a thread pair is never judged twice. The Opus and Haiku caches are apart.
+- **Per opponent:** S2e1 wins, losses, inconsistent, missing (failed calls), skipped; S2e1's win rate over consistent pairs with a Wilson 95% interval; mean words per thread for both writers; how often the longer thread won; and S2e1's wins when it was the longer and when it was the shorter.
+- **No Bradley-Terry or Elo.** Every pair has S2e1 in it, so the opponents never meet. A fitted strength per opponent would only rescale that opponent's pairwise rate (log-odds), and the order between two opponents would rest on a transitivity nobody measured. The record carries pairwise rates only and says why.
+- **Cost, printed first:** Exp 37 ran 120 Opus calls for $0.91. Six opponents x 60 x 2 is about 720 calls, **about $5.5**, from that measured per-call figure ($0.0076; the first call writes the 24,074-token teach-prefix cache). `judge` without `--yes` prints the calls and cost and spends nothing; `--yes` spends. At most 4 calls at once (laptop memory), the first alone. A 4xx other than 429 (credit, auth) stops the run; other failures are left missing and counted.
+- **Record:** `reports/metrics/writer_tourney.json` (Opus) and `writer_tourney_haiku.json`, counts only, no bit text, through `sim.cache.run_or_load`.
+
+**Informal blind vote, B against S2e1 (added the same day, reported only).** The user also wants to listen to a few pairs. 10 pairs on S2's eval prompts (the first 10 in a seeded order where both writers have a usable thread), sides seeded, ties allowed (1, 2, t, q), no skip, answers stamped, the plan frozen at the first answer. Its own plan and answer files under `data/dpo-s2/eval/_vote/pair-B-S2e1/`, so #105's S2e1-against-A files are untouched (`python -m sim.s2_eval plan|vote|score --a B --b S2e1 --n 10`). It reports wins, losses, ties and a Wilson 95% interval over decided pairs, and, if the tourney has judged those pairs, how many of the user's decided pairs agree with Opus's consistent verdict (a count only). **It gates nothing, because it cannot:** at 10 pairs even 8 wins has a Wilson 95% interval of about 49% to 94%; 6 of 10 is about 31% to 83%.
+
+**Caveats (also in the record and the output).**
+1. The judge failed the user-taste gate (Haiku 52%, Opus 47% on the user's pairs, Exp 36 and 37). This ranks writers by **Claude's taste, not the user's**.
+2. Opus and Haiku agree with each other on 78% (32 of 41 pairs, Exp 37), so a second Claude judge adds little independence.
+3. Judges may favour length. Each writer's mean words per thread sits beside its win rate, and the record says whether S2e1's wins go with longer threads. B was already the longer writer in Exp 38.
+4. A star tournament is S2e1-centred: it says how S2e1 does against each writer, not how the others rank among themselves.
+5. One draw of 60 prompts, one thread per bit (the first clean one): a different first-clean thread could flip a pair.
+6. "Measure before cut": no number gates anything, so none needs a prize size. The ceiling for a decision here is the user's judgment.
+
+**What is made up.** Nothing from `audience.yaml`: these are eval-prompt bits. The 10-pair vote size and the 4-worker cap are judgment calls, not measured. The cost is an estimate from Exp 37's bill.
+
+**Commands (laptop, in this order):** A, B and C write the 60 eval bits (one at a time, `ollama stop` between, about 10 min each), then `s2_eval metrics`, then `writer_tourney judge --model opus` (estimate), `--yes`, `score --record`, then the same for `--model haiku` if wanted, then Exp 41's `sft_eval judge --model opus` and `score --record`. The exact lines are in `explorer/README.md` (rows 53 to 58 on this branch).
+
+**Result.** See the result below (2026-12-05).
+
+**Addendum (2026-12-05): two DPO writers, not one (user).** D-137's training curve (3 epochs, 381 held-out pairs) gave validation loss 0.530 / 0.490 / 0.521 and reward accuracy 75.1% / 76.6% / 76.4%. Every epoch is flagged (the preferred bits' reward fell by more than the margin gained: 6.97 > 1.52, 7.25 > 1.94, 9.33 > 2.36), so D-137's pre-registered rule takes epoch 1. Epoch 2 has the lowest validation loss and a better drop-to-margin ratio (3.7 against 4.6), and its accuracy gain (1.5 points) is inside the interval (about 4 points at 381 pairs). So both are merged and both join the tournament: **S2e1D** (`humor-qwen3-S2e1D`, epoch 1, `checkpoint-404`) is the rule's pick, and **S2e1D2** (`humor-qwen3-S2e1D2`, epoch 2, `checkpoint-808`) is a check on how much the epoch choice matters, chosen after seeing the curve. Extra cost: one more GGUF merge (about 20 min) and about 120 more Opus calls (about $0.9). Judgment call, not measured: whether the epoch matters is what this measures.
+
+**Result (2026-12-05): Opus prefers B and both DPO writers to S2e1, even at equal length; S2e1 ties the rest. Code metrics: DPO costs safety and S2e1D repeats its openers.** 960 Opus calls, all answered. S2e1's win rate over consistent pairs (Wilson 95%): A 42% (29 to 56), C 41% (29 to 55), S 48% (35 to 61), S2 45% (31 to 60), S2e4 43% (31 to 57): ties. B 15% (8 to 28), S2e1D 7% (2 to 18), S2e1D2 8% (3 to 19): S2e1 loses. Inconsistent pairs 6 to 17 per opponent.
+- **Length (follow-up, same day, the user's request, no new calls).** The judge favours length: over all opponents, each doubling of S2e1's words multiplies its odds by 3.0 (slope 1.10, bootstrap 0.43 to 1.88). B (110 words per thread), S2e1D (120) and S2e1D2 (114) write longer than S2e1 (83). Model: logit(S2e1 wins) = opponent intercept + one shared slope x log2(S2e1 words / opponent words); the win rate at equal length is the intercept's, intervals from 2,000 resamples of pairs within each opponent (`writer_tourney.length_adjusted`, tested on synthetic pure-length and pure-quality data). At equal length: B 21% (9 to 35), S2e1D 10% (0 to 24), S2e1D2 12% (3 to 25); the ties stay ties (41% to 51%). Model-free check, pairs within 1.2x of each other's length: S2e1 wins 1 of 13 against B, 1 of 9 against S2e1D, 1 of 15 against S2e1D2. **So length does not explain these wins.** Caveat: S2e1 is the longer thread in only 2 of 46 (S2e1D) and 3 of 50 (S2e1D2) pairs, so their equal-length numbers lean on the shared slope.
+- **Code metrics (`s2_eval metrics --record`), safe threads / opener repeat / words per line:** S2e1 89% / 37% / 16.7; A 88% / 29% / 17.6; B 76% / 45% / 22.0; C 85% / 8% / 16.9; S2e1D 73% / 67% / 23.9; S2e1D2 81% / 40% / 22.7. S2e1 minus A on opener repeats is +8 points (interval -10 to +26), so **D-132's repeats bar is not met** (the pre-registered claim "S2e1 repeats less than A" was wrong; recorded as an outcome in `decisions-model.ipynb`).
+- **Reading.** Claude's taste ranks B and the DPO writers above S2e1 by a wide margin, and that is not length. But B and S2e1D were both trained toward Haiku's picks, and Opus agrees with Haiku on 78%, so part of this is one Claude family agreeing with itself; and this judge matched the user on only 47%. The DPO writers pay for it in safety (S2e1D 16 points below S2e1). The demo writer stays the user's call (D-139).
+
+**Addendum (2026-12-05): D-141 reverses the "no Bradley-Terry or Elo" bullet above.** Exp 50 plays a round robin among eight writers and fits a Bradley-Terry strength for each. Nothing above was rewritten; see [D-141](#d-141).
+
+## <a id="d-141"></a>D-141 · 2026-12-05 — Round-robin Bradley-Terry ranking of 8 writers (Exp 50) (user)
+Decided by the user, 2026-12-05. Branch `feat/writer-elo`, stacked on `feat/writer-tourney` (PR #111). D-140 exists on an unmerged branch; D-141 is the next free number here, and `tests/test_docs.py` allows the gap.
+
+**Why.** Exp 49 was a star: S2e1 played every writer, so the others never met and no order among them exists. Its result (Opus prefers B and both DPO writers to S2e1, also at equal length; S2e1 ties A, C, S, S2, S2e4) says nothing about, say, B against S2e1D2. The user wants one ranking of all writers, so a strength per writer is fitted from a round robin.
+
+**What it reverses in D-139.** D-139's bullet "No Bradley-Terry or Elo" gave the reason: with S2e1 in every pair a fitted strength would only rescale each pairwise rate, and the order between opponents would rest on an unmeasured transitivity. A round robin removes that reason: opponents meet, and the fit's transitivity is checked below. D-139 is not rewritten; it carries a one-line pointer to this entry.
+
+**Design (fixed before any new call).**
+- **Writers (8):** A, B, C, S, S2, S2e1, S2e4, S2e1D2. S2e1D is dropped: it is the least safe (73% safe threads) and repeats its openers most (67%), and D-137's epoch-2 sibling S2e1D2 stays as the DPO representative.
+- **Pairings:** all 28. The 7 with S2e1 reuse Exp 49's cached Opus answers on all their prompts: the pair dict is `{"mine": S2e1's first clean thread, "theirs": the opponent's}` exactly as Exp 49 built it, so the cache key (a hash of the two threads, per order) hits and no new call is made. The 21 others use 30 prompts each: from S2's 60 eval prompts, the ones where both writers have a first clean thread (`s2_eval.first_thread`), shuffled with `random.Random(f"elo-v1-{x}-{y}")`, first 30; skipped counts are recorded. In a new pairing the writer earlier in the order A, B, C, S, S2, S2e1, S2e4, S2e1D2 is "mine".
+- **Judge:** Exp 49's, call for call: same judge directory, same `judge_user`, both orders, same `judge_fill` (4 workers at most, first call alone). A pair counts only when both orders agree.
+- **Fit:** logit P(i beats j) = theta_i - theta_j + beta * log2(words_i / words_j), theta_S2e1 = 0 (the anchor). One shared length slope: the length bias belongs to the judge, as in Exp 49's follow-up (about x3 odds per doubling). Newton fit with a small ridge (`writer_tourney.fit_logit`). Also fitted without the length term. Reported on the Elo scale (400 / ln 10 times theta, S2e1 = 0) with 95% bootstrap intervals (2,000 draws, seed 50, pairs resampled within each pairing), the chance each writer beats S2e1 at equal length, the ranking by point estimate, and per-pairing raw counts with Wilson 95% intervals.
+- **Transitivity check:** per pairing, the fitted probability against the observed rate; the record carries the fit's deviance (against the coin-flip deviance) and how many pairings have an observed rate outside the Wilson 95% interval around their fitted probability.
+- **Why Bradley-Terry and not sequential Elo:** sequential Elo updates after each game, so the strengths depend on the order the games are played in. Bradley-Terry fits all results at once and has no order.
+- **Record:** `reports/metrics/writer_elo.json` through `sim.cache.run_or_load` (params pin the prompts, per-pairing pair hashes, the judge digest and a digest of the cached answers). Numbers only, no bit text.
+
+**Options considered (cost from Exp 37's $0.0076 per Opus call).**
+
+| Option | New calls | Cost | Why not |
+|---|---|---|---|
+| All 9 writers (keep S2e1D), all usable prompts per new pairing | about 3,300 | about $25 | most expensive; S2e1D is the least safe writer and repeats openers most |
+| 8 writers, all usable prompts per new pairing | about 2,450 | about $18.5 | intervals only about 1.4 times narrower than at 30 for twice the price |
+| **8 writers, 30 prompts per new pairing (chosen, the user's choice)** | **1,260** | **about $9.5** | intervals are wide, see below |
+
+`judge` without `--yes` prints calls and cost per pairing and spends nothing.
+
+**Measure before cut.** No gate: every number is reported, none selects or rejects a writer. The prize is a ranking the user asked for, so none needs a ceiling. Interval width, before running: at about 25 consistent pairs a pairing's win rate has a Wilson 95% half-width of about 19 points; the fit pools pairings through shared strengths, so a writer's interval is narrower than any one pairing's, but a gap of under about 100 Elo points should be read as a tie. **Judgment calls, not measured:** 30 prompts per pairing, dropping S2e1D, the shared length slope.
+
+**What is made up.** Nothing from `audience.yaml`: these are eval-prompt bits.
+
+**Caveats (also in the record).**
+1. The judge failed the user-taste gate (Opus 47% on the user's pairs, Exp 37): this ranks by Claude's taste, not the user's.
+2. Opus and Haiku agree on 78%, and B and the DPO writers were trained toward Haiku's picks, so part of a lead for them may be one Claude family agreeing with itself.
+3. 30 prompts per new pairing: wide intervals.
+4. One length slope for all writers assumes the length bias is the judge's, not the writers'.
+5. One draw of 60 prompts, one thread per bit.
+6. Reported only: the demo writer is the user's call.
+
+**Commands (laptop):** `python -m sim.writer_elo judge --env-file $ENV` (estimate), the same with `--yes`, then `score --record`, then re-run the Exp 50 notebook cells. Rows 59 and 60 of `explorer/README.md`.
+
+**Result (2026-12-05): two tiers. S2e1D2 and B sit far above the other six, which are within about 70 Elo of each other.** 1,260 new Opus calls, all answered; 894 consistent pairs over 28 pairings. Elo with the length term, S2e1 = 0 (95% bootstrap): S2e1D2 +322 (+246 to +414), B +282 (+213 to +366), S2 +67 (+7 to +128), S2e4 +46 (-12 to +102), A +36 (-23 to +96), C +34 (-27 to +94), S +13 (-45 to +76), S2e1 0. P(beats S2e1 at equal length): S2e1D2 86%, B 84%, the rest 52% to 59%.
+- **Top tier:** S2e1D2 and B tie head to head (12 to 12, 6 inconsistent); their ranges overlap. Each beats every middle writer in 78% to 93% of consistent pairs.
+- **Middle tier:** every range but S2's crosses 0; S2's low end is +7, so S2 over S2e1 is barely outside a tie. The order inside the tier (S2, S2e4, A, C, S, S2e1) is not settled at 30 prompts.
+- **Length:** slope 0.85 per doubling (0.39 to 1.37). Without the length term the order is identical and the top two rise about 50 to 60 points.
+- **Fit:** deviance 998.8 against 1,239.4 for a coin flip; 0 of 28 pairings have an observed rate outside the Wilson 95% interval around the fitted one, so one strength per writer describes Opus's picks (no sign of intransitivity at this size).
+- **Reading.** By Claude's taste the DPO and Haiku-preference training (S2e1D2, B) is what separates writers; varied SFT data (S2 family) and base A are indistinguishable. Same caveats as D-139: Opus matched the user on 47%, and both top writers were trained toward Haiku's picks, which Opus agrees with on 78%. Safety from Exp 49's code metrics: S2e1D2 81% safe threads, B 76%, S2e1 89%. The demo writer is the user's call.
+
+## <a id="d-143"></a>D-143 · 2026-12-05 — Keep one director update per bit, not one per line (Exp 52)
+Branch `feat/per-line-reward`. D-142 / Exp 51 exist on an unmerged PR (default-writer study); D-143 is the next free number here, and `tests/test_docs.py` allows the gap.
+
+**Why.** A planned camera-based reward would arrive per line, not per bit. Before building it, does a director that learns from one reward per joke (5 updates per bit) lose anything against today's one update per bit? The decision unit and the room stay as they are: the mode is still picked once per bit, and `obs` for the next bit still carries the per-bit `last_reward` the env makes. Per-line *decisions* were rejected in Exp 16 (the sim's fatigue makes rotating modes win) and are out of scope.
+
+**Design (fixed before running).** `sim/evaluate_reward_unit.py`, all arms LinUCB with the uniform prior, the same contexts and environment seeds per seed (paired):
+- `per_bit`: today, one `update(obs, a, bit reward)`.
+- `per_line`: the same obs and mode, `update(obs, a, level / 3)` for each of the bit's 5 levels, alpha = BIT_REWARD_SD (0.15) as today.
+- `per_line_alpha`: as `per_line`, alpha = 0.15 x sqrt(5) = 0.34. **Judgment call:** the env draws each joke's noise independently given the mode's mean, so a joke's reward is sqrt(5) noisier than the bit mean. Checked once afterwards, in the shipped room (1,500 shows, one context, random modes): bit-reward sd 0.127, per-joke sd 0.285, ratio 2.24 = sqrt(5). The policy's 0.15 is the repo's rounded-up figure, so 0.34 sits a little above the measured 0.285.
+- `random` as the floor; the oracle loses 0 by definition.
+- Horizons (shows, seeds): (5, 1000), (30, 200), (300, 20). Metrics: laughs lost against the oracle (total per career), laughs per show, and paired differences (per arm minus `per_bit`, one difference per seed, mean +/- 1.96 sd / sqrt(n)). A mean cumulative lost curve over 300 shows is kept for the chart.
+
+**Measure before cut.**
+- **The number that changes the decision:** at 5 shows, a paired change in laughs lost (per-line minus per-bit) that is below zero by more than its CI half-width, i.e. the whole 95% CI left of 0, for `per_line` or `per_line_alpha`. Then per-line is worth adopting, because a per-line camera reward would then cost nothing. Otherwise per-bit stays.
+- **The prize (ceiling):** per-bit LinUCB's own laughs lost against the oracle at 5 shows. Per-line cannot save more than that.
+- **Code check before believing a result:** `tests/test_reward_unit.py` shows the `per_bit` arm reproduces `evaluate_policies.career` exactly (identical laughs and lost arrays), the `per_line` arm calls `update` exactly `jokes_per_bit` times per bit with that bit's obs and mode, and arms with the same policy see identical rooms.
+
+**What is made up.** `audience.yaml` values the result depends on: `dynamics.noise` (1.0, sets how noisy one joke is against the bit mean, hence how much a per-line reward adds to the signal), `fatigue` (0.15 and window 2, sets how much a repeated mode costs, so how much an overconfident director loses), `jokes_per_bit` (5, the number of updates per bit), and the gaps in `base`. **None was varied here.** The result is for this room only; if a camera reward is built, re-run with `noise`, `fatigue` and the `base` gaps varied.
+
+**Result (2026-12-05).** `reports/metrics/reward_unit.json`. Laughs lost against the oracle (mean +/- 95% CI) and the paired change against `per_bit`:
+
+| Shows (seeds) | per_bit | per_line | per_line_alpha | random |
+|---|---|---|---|---|
+| 5 (1,000) | 49.1 +/- 0.6 | 50.0 +/- 0.6 | 54.7 +/- 0.5 | 71.0 +/- 0.7 |
+| 30 (200) | 202.1 +/- 4.9 | 222.5 +/- 5.1 | 225.8 +/- 4.2 | 429.9 +/- 4.1 |
+| 300 (20) | 848 +/- 88 | 886 +/- 94 | 957 +/- 95 | 4,259 +/- 39 |
+
+| Shows | per_line minus per_bit, laughs lost | per_line_alpha minus per_bit, laughs lost | Laughs per show, per_line / per_line_alpha minus per_bit |
+|---|---|---|---|
+| 5 | +0.9 +/- 0.6 | +5.6 +/- 0.7 | -0.16 +/- 0.10 / -0.89 +/- 0.12 |
+| 30 | +20.3 +/- 6.0 | +23.7 +/- 6.0 | -0.44 +/- 0.14 / -0.57 +/- 0.15 |
+| 300 | +38 +/- 98 | +109 +/- 132 | -0.06 +/- 0.21 / -0.17 +/- 0.27 |
+
+- **Verdict: gate not met, per-bit stays.** Ceiling: per-bit loses 49.1 laughs at 5 shows (about 9.8 per show, against 42.8 laughs per show won). Per-line changes it by +0.9 +/- 0.6, so it loses slightly *more*, not fewer; the whole CI sits above 0. Per-line with alpha x sqrt(5) is worse (+5.6 +/- 0.7).
+- **At 30 shows both are worse too** (+20 and +24, CIs above 0). At 300 shows 20 seeds cannot resolve a difference of this size (both CIs include 0), so the long-run cost is unproven either way; the 5-show horizon is the one the demo uses.
+- **Why (proved in review, tested).** Within a bit every joke has the same features, so five per-line updates add 5 x x x^T to A and 5 x (mean reward) x to b: the same data as one per-bit update, counted five times against the unchanged prior (prior_strength 1). Algebraically, `per_line` is exactly per-bit LinUCB with prior_strength 1/5 and alpha 0.15 / sqrt(5); `per_line_alpha` is exactly per-bit with prior_strength 1/5 and alpha 0.15. `tests/test_reward_unit.py::test_per_line_equals_per_bit_with_weaker_prior` checks both on identical laughs-lost arrays. So per-line carries no new information for this director; it only weakens the prior, and the loss is the cost of that weaker prior. The extra noise per joke is not the issue. This holds while jokes in a bit share features; a camera reward with per-joke features (joke position, callback flag) would be a different question.
+- **Reading.** For this sim, per-line rewards give the director no advantage over bit means and a small cost at demo length. A camera reward that arrives per line is best averaged to one reward per bit before `update`, until a run in other rooms (noise, fatigue, base gaps varied) says otherwise.
