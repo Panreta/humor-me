@@ -264,3 +264,4 @@ data/name_check/
 
 # Exp 42: the rescue day file and the reviewer answers (D-128)
 data/name_rescue/
+.claude/settings.local.json
