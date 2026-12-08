@@ -13,8 +13,17 @@ export type EndStatus = "finished" | "aborted";
 export type RatingState = "ask" | "saving" | "saved" | "skipped";
 // Who wrote a line (D-138): generated is the only one the writer made for this show; the rest are placeholders.
 export type LineSource = "generated" | "bridge" | "bank" | "cached";
-export type Lyrics = { prev: string; current: string; next: string | null; source: LineSource };
-const NO_LYRICS: Lyrics = { prev: "", current: "", next: null, source: "generated" };
+// `bit` is the joke line's bit, 0-based; null for filler, when `lastBit` is the bit played before it (null before the
+// first); undefined from an old server that does not say.
+export type Lyrics = {
+  prev: string;
+  current: string;
+  next: string | null;
+  source: LineSource;
+  bit?: number | null;
+  lastBit: number | null;
+};
+const NO_LYRICS: Lyrics = { prev: "", current: "", next: null, source: "generated", bit: null, lastBit: null };
 const SOURCES: LineSource[] = ["generated", "bridge", "bank", "cached"];
 
 // joke is null for the whole-bit rating asked after a bit's last line (D-136).
@@ -176,7 +185,8 @@ export function useShow() {
             // Old servers send only `text`; a source we don't know is shown as a placeholder, not as written for the show.
             const source: LineSource = msg.source === undefined ? "generated" : SOURCES.includes(msg.source) ? msg.source : "bank";
             const next = typeof msg.next_text === "string" ? msg.next_text : null;
-            setLyrics((old) => ({ prev: old.current, current: msg.text, next, source }));
+            const bit: number | null | undefined = typeof msg.bit === "number" || msg.bit === null ? msg.bit : undefined;
+            setLyrics((old) => ({ prev: old.current, current: msg.text, next, source, bit, lastBit: bit ?? old.lastBit }));
             setNotice("");
             setState("speaking");
           } else if (msg.type === "reaction_window" || msg.type === "bit_window") {

@@ -127,9 +127,12 @@ export default function Home() {
           <p>A robot comedian that listens to the room. Pick a few settings, press Start, and it performs.</p>
         </header>
       )}
-      <div className={showing ? styles.wave : styles.waveSmall} aria-hidden="true">
-        <Waveform analyser={analyser} />
-      </div>
+      {/* Debug drops the wave: the lines are what the operator is reading, and both at once is too much. */}
+      {!(showing && debug) && (
+        <div className={showing ? styles.wave : styles.waveSmall} aria-hidden="true">
+          <Waveform analyser={analyser} />
+        </div>
+      )}
       {busy && (
         // Under the wave because it stops the audio. Never takes focus, like the reaction buttons, so Space can't press it.
         <button
@@ -176,12 +179,24 @@ export default function Home() {
           ]}
         />
       )}
-      {/* Audience mode: no line text anywhere in the page, only the wave. */}
-      {state === "speaking" && debug && <Lyrics lyrics={lyrics} />}
-      {state !== "speaking" && status && (
-        <p className={styles.line} aria-live="polite">
-          {status}
-        </p>
+      {busy ? (
+        // One fixed-size slot from "getting ready" to the last line, so the reaction buttons below never move.
+        // Audience mode: no line text anywhere in the page, only the wave.
+        <div className={debug ? styles.linesSlot : styles.lineSlot}>
+          {state === "speaking" ? (
+            debug && <Lyrics lyrics={lyrics} />
+          ) : (
+            <p className={styles.line} aria-live="polite">
+              {status}
+            </p>
+          )}
+        </div>
+      ) : (
+        status && (
+          <p className={styles.line} aria-live="polite">
+            {status}
+          </p>
+        )
       )}
       {notice && (
         <p className={styles.notice} role="alert">
