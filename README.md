@@ -37,7 +37,7 @@ Stand-up transcripts are used **only** to learn structure, never as text the mod
 | [`scripts/`](scripts/README.md) | One-off tools: paper PDF → markdown, LLM latency probe | Active | [README](scripts/README.md) |
 | [`docs/`](docs/README.md) | Design, roadmap, data sources, pipeline spec, decision log | Active | [README](docs/README.md) · [wiki](docs/wiki/README.md) |
 | [`notebooks/`](notebooks/decisions.ipynb) | **Decision notebooks**: `decisions.ipynb` indexes every decision; `decisions-data`, `decisions-director`, `decisions-live` and `decisions-model` re-run the experiments behind them, with claim checks | Active | [decisions.ipynb](notebooks/decisions.ipynb) |
-| [`dataviz/`](dataviz/README.md) | Pictures of the joke data: score chart, joke map by meaning, blind pair test, and a guide to the data on disk | Active | [README](dataviz/README.md) · [data guide](dataviz/data-guide.md) |
+| [`dataviz/`](dataviz/README.md) | Pictures of the joke data: score chart, joke map by meaning, blind pair test, and a guide to the data on disk | Active | [README](dataviz/README.md) · [data guide](dataviz/data-guide.md) · [data list](dataviz/data-list.md) |
 | [`explorer/`](explorer/README.md) | GPU batch jobs on Northeastern's Explorer cluster | rJokes labels (90k); writer training (SFT, DPO) | [README](explorer/README.md) |
 | [`references/`](references/md/README.md) | Reference papers (local only) and their markdown conversions | Local | [README](references/md/README.md) |
 

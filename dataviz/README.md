@@ -28,6 +28,8 @@ upvotes on one post than the other ([rJokes wiki](../docs/wiki/rjokes-dataset.md
 | `results/map_{umap,pca}_{score,mode}.png` | The joke map, coloured by score or by mode |
 | `results/map_numbers.json` | Every number above |
 | `data-guide.md` | What each data file on disk is, where it came from, and what may be shared |
+| `data-list.md` | Every data file with its rows and fields. Rebuild it with `python3 dataviz/list_data.py` |
+| `list_data.py` | Scans the data folders and writes `data-list.md` (names, counts and field names only, no joke text) |
 | `requirements.txt` | Packages for `build_map.py` |
 
 ## How the map is made
