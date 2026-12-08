@@ -55,8 +55,10 @@ class Selector(Protocol):
 
 class Player(Protocol):
     # returns when the audio has finished. `source` says who wrote the line (D-138): generated | bank | bridge | cached;
-    # `next_text` is the next line of the same bit when it is already decided, else None. Display only, never logged.
-    async def play(self, wav: bytes, text: str, source: str = "generated", next_text: str | None = None) -> None: ...
+    # `next_text` is the next line of the same bit when it is already decided, else None; `bit` is the bit a joke line
+    # belongs to, None for filler between bits. Display only, never logged.
+    async def play(self, wav: bytes, text: str, source: str = "generated", next_text: str | None = None,
+                   bit: int | None = None) -> None: ...
 
 
 class Clock(Protocol):
@@ -360,7 +362,7 @@ async def _joke(bit, joke, plans, *, tts, player, source, clock, log, config, sp
     from_bank = plan.generator_id.startswith("bank") or (plan.bank_from is not None and chosen >= plan.bank_from)
     upcoming = plans[joke + 1] if joke + 1 < len(plans) else None
     next_text = upcoming.items[upcoming.options[0][0]]["text"] if upcoming and upcoming.options else None
-    await player.play(wav, text, source="bank" if from_bank else "generated", next_text=next_text)
+    await player.play(wav, text, source="bank" if from_bank else "generated", next_text=next_text, bit=bit)
     end = clock.now()
     spoiled = overlaps(start, end, pauses.intervals())  # no await since `end`, so a later pause cannot be missed
     # How long the room waited after the bit was ready, because a bridge line (or a pause) was still going. Only the

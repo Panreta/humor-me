@@ -49,7 +49,7 @@ cd backend
 
 | Server sends | Fields | Meaning |
 |---|---|---|
-| `line` | `text`, `source` (`generated`\|`bridge`\|`bank`\|`cached`), `next_text` (text or null) | The next line; the WAV follows as a binary frame. Send `played` when it ends. `source` says who wrote it (only `generated` was written for this show); `next_text` is the next line of the same bit when already decided, null at a bit's end, for bridge and cached lines, or when unknown. Display only, not logged (D-138). Old clients ignore both |
+| `line` | `text`, `source` (`generated`\|`bridge`\|`bank`\|`cached`), `next_text` (text or null), `bit` (0-based number or null) | The next line; the WAV follows as a binary frame. Send `played` when it ends. `source` says who wrote it (only `generated` was written for this show); `next_text` is the next line of the same bit when already decided, null at a bit's end, for bridge and cached lines, or when unknown. `bit` is the bit a joke line belongs to, null for bridge and cached lines; the debug view shows it as a chip. Display only, not logged (D-138). Old clients ignore all three |
 | `reaction_window` | `state` (`open`\|`closed`), `bit`, `joke` | Opens when audio ends, closes at the end of the hold (or on timeout) |
 | `sim_reaction` | `bit`, `joke`, `key` | `sim` room only: the key the simulated room "pressed" |
 | `record` | none | Sent after a `start` with `consent`: begin sending audio. The show waits for the first frame (15 s) |
