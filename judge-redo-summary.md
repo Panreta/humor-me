@@ -51,7 +51,24 @@ Code: `judge_redo/`. Data (not committed): `data/judge_redo/` on the laptop, `/s
 - Jobs `hg_jr_four` (four judges one after another, 1 GPU) and `hg_jr_qwen235` (2 GPUs) are queued.
   The account can queue 8 jobs and run 4; the queue is long and your 3 waiting jobs from Dec 6 come first.
 
-## Criteria (set before any result)
+## Judging criteria (the full list, Dec 8)
+
+The full criteria (judge checks J1–J6, agreement between judges K1–K2, match with the paper P1–P3, outcome M1–M4)
+are computed by `judge_redo/criteria.py`, tested by `tests/test_judging_criteria.py` (21 tests, all pass), and reported in
+`results/judging_criteria_report.md` (numbers in `results/judging_criteria.json`).
+Rerun after new data: `python3 -m judge_redo.criteria`.
+
+**Now: 1 pass, 1 report-only, 32 not run.**
+- **P1 persona order: pass, but only just** (τ = 0.07). Llama ranks Observer first and Optimist last; the paper has
+  Neurotic first and Wordsmith last.
+- **P3 O-GRPO scores:** 48.9% below zero (paper 50.5%), middle value +0.03 (paper −0.48).
+  The spread of strength scores within a prompt is **1,606 points, against the paper's 107**: our Llama verdicts are far
+  more one-sided than the paper's. Worth finding out why before any re-ranking.
+- **Qwen3-235B can't run:** it needs two GPUs in one job, and the account allows one (the multi-GPU queue has only old
+  V100s). Its checks stay NOT RUN.
+- Everything else waits for the judge jobs or the votes.
+
+## Earlier criteria (Dec 8 morning, replaced by the list above)
 
 | # | Criterion | Pass mark | Result |
 |---|---|---|---|
