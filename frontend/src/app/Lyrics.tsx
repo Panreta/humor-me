@@ -9,11 +9,20 @@ export const SOURCE_LABELS: Record<LineSource, string> = {
   cached: "line from an earlier show",
 };
 
-// Debug mode only (D-138): the audience never reads the jokes. The wave stays the show; this is for the operator.
+// Bits are 0-based on the wire, 1-based on screen. Filler sits between bits, so it names the one before it.
+function bitChip({ bit, lastBit }: LyricsState): string | null {
+  if (bit === undefined) return null; // an old server: the bit is unknown, so say nothing rather than guess
+  if (bit !== null) return `Bit ${bit + 1}`;
+  return lastBit === null ? "Before bit 1" : `After bit ${lastBit + 1}`;
+}
+
+// Debug mode only (D-138): the audience never reads the jokes. In debug the lines replace the wave; this is for the operator.
 export default function Lyrics({ lyrics }: { lyrics: LyricsState }) {
   const placeholder = lyrics.source !== "generated";
+  const chip = bitChip(lyrics);
   return (
     <div className={styles.lyrics} aria-live="polite">
+      <p className={styles.chipRow}>{chip && <span className={styles.chip}>{chip}</span>}</p>
       <p className={styles.side} key={`prev-${lyrics.prev}`}>
         {lyrics.prev}
       </p>
