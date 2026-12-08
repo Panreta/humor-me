@@ -46,6 +46,34 @@
   text-wrap: pretty;
 }
 
+/* Same font as .line and Lyrics, so the em heights match whichever one is inside. */
+.lineSlot,
+.linesSlot {
+  display: flex;
+  justify-content: center;
+  width: min(52rem, 100%);
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+}
+
+.lineSlot {
+  min-height: 3.2em;
+}
+
+.linesSlot {
+  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+  min-height: 15em;
+}
+
+.lineSlot > .line,
+.linesSlot > .line {
+  font-size: inherit;
+}
+
+/* Pinned to the bottom of the show screen, so content above can grow without moving the buttons. */
+.stage > .panel {
+  margin-top: auto;
+}
+
 .notice {
   max-width: 46rem;
   padding: 12px 16px;

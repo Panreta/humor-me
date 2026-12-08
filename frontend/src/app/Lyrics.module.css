@@ -1,10 +1,29 @@
+/* The wave is gone in debug, so the lines are the screen: larger text, and room for a few wrapped lines so the
+   reaction buttons below never move as lines change. */
 .lyrics {
-  width: min(46rem, 100%);
+  width: min(52rem, 100%);
+  min-height: 15em;
   display: grid;
-  gap: 10px;
-  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  align-content: start;
+  gap: 12px;
+  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
   line-height: 1.5;
   text-wrap: pretty;
+}
+
+.chipRow {
+  min-height: 1.9em;
+  font-size: 0.7em;
+}
+
+.chip {
+  display: inline-block;
+  padding: 3px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 
 .side,
