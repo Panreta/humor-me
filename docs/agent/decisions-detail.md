@@ -2411,7 +2411,7 @@ Decided by the user, 2026-12-05. **Reverses D-139's "no human votes"** for this 
 
 **What is made up.** Nothing from `audience.yaml`. 12 pairs, the 60% bar and the 60-vote floor are judgment calls, not measured.
 
-**Result.** Pending: no votes yet.
+**Result.** Pending. 5 responses by 2026-12-07, not scored; the 60-vote floor needs about 7 or 8 people. PR #114 merged before the votes were in (the user, 2026-12-07, so the build is on main and in tag v1.0.0); scoring, the result and any default switch follow in a later PR, tracked in issue #119.
 
 ## <a id="d-143"></a>D-143 · 2026-12-05 — Keep one director update per bit, not one per line (Exp 52)
 Branch `feat/per-line-reward`. D-142 / Exp 51 exist on an unmerged PR (default-writer study); D-143 is the next free number here, and `tests/test_docs.py` allows the gap.
