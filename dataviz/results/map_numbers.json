@@ -1,0 +1,20 @@
+{
+  "jokes_total": 89924,
+  "jokes_in_map": 4135,
+  "per_score_cap": 400,
+  "model": "all-MiniLM-L6-v2",
+  "distance_kept_rank_agreement": {
+    "pca": 0.13970684542106404,
+    "umap": 0.20461945147245453
+  },
+  "nearest10_kept": {
+    "pca": 0.019371221281741232,
+    "umap": 0.21366384522370013
+  },
+  "nearest10_kept_by_chance": 0.0024189646831156266,
+  "pca_spread_kept": 0.06253102421760559,
+  "score_vs_neighbour_score_rank_agreement": 0.20328887466868645,
+  "same_with_scores_shuffled": 0.016402789880805423,
+  "same_with_length_effect_removed": 0.1716551768322864,
+  "length_vs_score_rank_agreement": 0.19994952845484104
+}
