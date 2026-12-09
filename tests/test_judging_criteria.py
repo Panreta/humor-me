@@ -130,6 +130,12 @@ def test_training_judge_is_best_j4_among_full_passes_and_evaluation_prefers_anot
     assert ev == "llama70"  # passes J1-J4, other family; q32 has a higher J4 but is Qwen2.5 like the training judge
 
 
+def test_the_training_judge_is_always_a_qwen_model_even_when_llama_scores_higher():
+    js = {"llama70": judge("PPPPP", j4=0.80), "qn80": judge("PPPPP", j4=0.60)}
+    assert cr.choose(js)[:2] == ("qn80", "llama70")
+    assert cr.choose({"llama70": judge("PPPPP", j4=0.80)})[0] is None  # Llama alone can only evaluate
+
+
 def test_no_judge_passing_means_stop():
     train, ev, reason = cr.choose({"llama70": judge("FPPPP"), "qwen72": judge("PPNPP")})
     assert train is None and ev is None and "stop" in reason

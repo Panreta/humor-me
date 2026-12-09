@@ -45,6 +45,7 @@ JUDGES = {  # name, model family
     "qn80": ("Qwen3-Next-80B", "Qwen3"),
     "q32": ("Qwen2.5-32B", "Qwen2.5"),
 }
+TRAINING_POOL = ("qwen72", "qwen235", "qn80", "q32")  # the user, 2026-12-08: the training judge is a Qwen model
 WRITER_FAMILY = {"q32": "Qwen2.5", "qn80": "Qwen3"}  # the two writer models of the 24-candidate pools
 PAPER_PERSONAS = ["neurotic", "absurdist", "cynic", "observer", "optimist", "wordsmith"]  # paper Table 14, best first
 PAPER_P3 = {"frac_negative": 0.505, "median": -0.479, "elo_spread": 107}
@@ -328,20 +329,21 @@ def status(check: str, value):
     return "NOT RUN" if value is None else ("PASS" if THRESHOLDS[check][1](value) else "FAIL")
 
 
-def choose(judges: dict):
-    """judges: {name: {check: status}}. Training judge: passes J1-J4 and J6, best J4 then J1. Evaluation judge: another
-    model that passes J1-J4, a different family first. Returns (training, evaluation, reason)."""
+def choose(judges: dict, pool=TRAINING_POOL):
+    """judges: {name: {check: status}}. Training judge: a judge in `pool` (the Qwen models, chosen by the user before any
+    judge result) that passes J1-J4 and J6, best J4 then J1. Evaluation judge: another model that passes J1-J4, a different
+    family first. Returns (training, evaluation, reason)."""
     core = ("J1", "J2", "J3", "J4")
-    ok_train = [j for j, r in judges.items() if all(r[c]["status"] == "PASS" for c in core + ("J6",))]
+    ok_train = [j for j, r in judges.items() if j in pool and all(r[c]["status"] == "PASS" for c in core + ("J6",))]
     if not ok_train:
-        return None, None, "no judge passes J1–J4 and J6, so no training judge; stop before re-ranking"
+        return None, None, "no Qwen judge passes J1–J4 and J6, so no training judge; stop before re-ranking"
     train = max(ok_train, key=lambda j: (judges[j]["J4"]["value"], judges[j]["J1"]["value"]))
     ok_eval = [j for j, r in judges.items() if j != train and all(r[c]["status"] == "PASS" for c in core)]
     if not ok_eval:
         return train, None, "no second judge passes J1–J4, so no evaluation judge"
     fam = JUDGES[train][1]
     ev = max(ok_eval, key=lambda j: (JUDGES[j][1] != fam, judges[j]["J4"]["value"], judges[j]["J1"]["value"]))
-    return train, ev, f"training: best J4 then J1 among judges passing J1–J4 and J6; evaluation: a different model" \
+    return train, ev, f"training: best J4 then J1 among Qwen judges passing J1–J4 and J6; evaluation: a different model" \
                       f"{' and family' if JUDGES[ev][1] != fam else ' (same family: no other family passed)'}"
 
 
