@@ -143,6 +143,7 @@ def test_lines_carry_their_source_and_the_next_line_of_the_same_bit(tmp_path):
     for bit in range(8):
         meta = [m for t, m in player.lines if t.endswith(tuple(f" line {bit}.{j}.{i}" for j in range(5) for i in range(3)))]
         assert len(meta) == 5
+        assert all(m["bit"] == bit for m in meta)
         for joke, m in enumerate(meta[:-1]):
             assert m["next_text"] is not None and f" line {bit}.{joke + 1}." in m["next_text"]
         assert meta[-1]["next_text"] is None
