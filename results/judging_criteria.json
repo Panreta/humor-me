@@ -326,6 +326,6 @@
  "chosen": {
   "training": null,
   "evaluation": null,
-  "reason": "no Qwen judge passes J1–J4 and J6, so no training judge; stop before re-ranking"
+  "reason": "no judge passes J1–J4 and J6, so no training judge; stop before re-ranking"
  }
 }

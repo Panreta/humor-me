@@ -48,7 +48,7 @@ Thresholds were fixed before any result. Every check is listed, pass or fail. NO
 
 - Training judge: **none**
 - Evaluation judge: **none**
-- Reason: no Qwen judge passes J1–J4 and J6, so no training judge; stop before re-ranking
+- Reason: no judge passes J1–J4 and J6, so no training judge; stop before re-ranking
 
 ## 3. Failed checks and likely cause
 
