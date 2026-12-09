@@ -122,23 +122,15 @@ def judge(statuses, j4=0.6, j1=0.85):
     return {c: {"status": full[s], "value": {"J4": j4, "J1": j1}.get(c, 0)} for c, s in zip(("J1", "J2", "J3", "J4", "J6"), statuses)}
 
 
-def test_training_judge_is_best_j4_among_full_passes_and_evaluation_prefers_another_family():
-    js = {"llama70": judge("PPPPP", j4=0.60), "qwen72": judge("PPPPP", j4=0.65), "q32": judge("PPPPF", j4=0.70),
-          "qn80": judge("PPPFP", j4=0.90)}
-    train, ev, _ = cr.choose(js)
-    assert train == "qwen72"  # q32 fails J6, qn80 fails J4
-    assert ev == "llama70"  # passes J1-J4, other family; q32 has a higher J4 but is Qwen2.5 like the training judge
+def test_the_judges_are_the_papers_whatever_the_scores():
+    js = {"llama70": judge("PPPPP", j4=0.58), "qwen72": judge("PPPPF", j4=0.60), "q32": judge("PPPPP", j4=0.90)}
+    assert cr.choose(js)[:2] == ("llama70", "qwen72")  # q32 scores higher but the paper used Llama and Qwen2.5-72B
 
 
-def test_any_judge_can_train_and_the_evaluation_judge_is_another_model():
-    js = {"llama70": judge("PPPPP", j4=0.80), "qn80": judge("PPPPP", j4=0.60)}
-    assert cr.choose(js)[:2] == ("llama70", "qn80")
-    assert cr.choose({"llama70": judge("PPPPP", j4=0.80)})[1] is None  # one judge alone: nothing to evaluate with
-
-
-def test_no_judge_passing_means_stop():
+def test_if_a_paper_judge_fails_a_check_we_stop_and_say_which():
     train, ev, reason = cr.choose({"llama70": judge("FPPPP"), "qwen72": judge("PPNPP")})
     assert train is None and ev is None and "stop" in reason
+    assert "Llama-3.3-70B not passed: J1" in reason and "Qwen2.5-72B not passed: J3" in reason
 
 
 # --- Part 2 and 3 --------------------------------------------------------------------------------------------------------

@@ -45,7 +45,7 @@ JUDGES = {  # name, model family
     "qn80": ("Qwen3-Next-80B", "Qwen3"),
     "q32": ("Qwen2.5-32B", "Qwen2.5"),
 }
-TRAINING_POOL = tuple(JUDGES)  # any judge may train; the paper trained with Llama and checked with Qwen (App. B)
+PAPER_ROLES = ("llama70", "qwen72")  # the paper ranks training jokes with Llama-3.3-70B, checks with Qwen2.5-72B (App. B); the user: always follow the paper
 WRITER_FAMILY = {"q32": "Qwen2.5", "qn80": "Qwen3"}  # the two writer models of the 24-candidate pools
 PAPER_PERSONAS = ["neurotic", "absurdist", "cynic", "observer", "optimist", "wordsmith"]  # paper Table 14, best first
 PAPER_P3 = {"frac_negative": 0.505, "median": -0.479, "elo_spread": 107}
@@ -329,21 +329,18 @@ def status(check: str, value):
     return "NOT RUN" if value is None else ("PASS" if THRESHOLDS[check][1](value) else "FAIL")
 
 
-def choose(judges: dict, pool=TRAINING_POOL):
-    """judges: {name: {check: status}}. Training judge: a judge in `pool` that passes J1-J4 and J6, best J4 then J1. Evaluation judge: another model that passes J1-J4, a different
-    family first. Returns (training, evaluation, reason)."""
+def choose(judges: dict, roles=PAPER_ROLES):
+    """judges: {name: {check: status}}. The judges are the paper's, not picked by score: Llama-3.3-70B trains and
+    Qwen2.5-72B evaluates. The checks only decide whether to go on: the training judge must pass J1-J4 and J6 and the
+    evaluation judge J1-J4, else stop before re-ranking. Returns (training, evaluation, reason)."""
+    train, ev = roles
     core = ("J1", "J2", "J3", "J4")
-    ok_train = [j for j, r in judges.items() if j in pool and all(r[c]["status"] == "PASS" for c in core + ("J6",))]
-    if not ok_train:
-        return None, None, "no judge passes J1–J4 and J6, so no training judge; stop before re-ranking"
-    train = max(ok_train, key=lambda j: (judges[j]["J4"]["value"], judges[j]["J1"]["value"]))
-    ok_eval = [j for j, r in judges.items() if j != train and all(r[c]["status"] == "PASS" for c in core)]
-    if not ok_eval:
-        return train, None, "no second judge passes J1–J4, so no evaluation judge"
-    fam = JUDGES[train][1]
-    ev = max(ok_eval, key=lambda j: (JUDGES[j][1] != fam, judges[j]["J4"]["value"], judges[j]["J1"]["value"]))
-    return train, ev, f"training: best J4 then J1 among judges passing J1–J4 and J6; evaluation: a different model" \
-                      f"{' and family' if JUDGES[ev][1] != fam else ' (same family: no other family passed)'}"
+    failed = lambda j, cs: [c for c in cs if judges.get(j, {}).get(c, {}).get("status") != "PASS"]
+    bad_t, bad_e = failed(train, core + ("J6",)), failed(ev, core)
+    if bad_t or bad_e:
+        why = "; ".join(f"{JUDGES[j][0]} not passed: {', '.join(cs)}" for j, cs in ((train, bad_t), (ev, bad_e)) if cs)
+        return None, None, f"the paper's judges (Llama-3.3-70B trains, Qwen2.5-72B evaluates) are not cleared ({why}); stop before re-ranking"
+    return train, ev, "the paper's judges: Llama-3.3-70B ranks the training jokes, Qwen2.5-72B evaluates (App. B); both pass their checks"
 
 
 def row(check, value, ci=None, n=None, why=None, threshold=None, stat=None):

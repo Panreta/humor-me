@@ -48,7 +48,7 @@ Thresholds were fixed before any result. Every check is listed, pass or fail. NO
 
 - Training judge: **none**
 - Evaluation judge: **none**
-- Reason: no judge passes J1–J4 and J6, so no training judge; stop before re-ranking
+- Reason: the paper's judges (Llama-3.3-70B trains, Qwen2.5-72B evaluates) are not cleared (Llama-3.3-70B not passed: J1, J2, J3, J4, J6; Qwen2.5-72B not passed: J1, J2, J3, J4); stop before re-ranking
 
 ## 3. Failed checks and likely cause
 
