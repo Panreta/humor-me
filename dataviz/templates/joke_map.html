@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joke Map</title>
+<style>
+:root {
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --ring: rgba(11,11,11,0.10); --accent: #2a78d6; --chip: #f0efec; --sel: #0b0b0b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --ring: rgba(255,255,255,0.10); --accent: #3987e5; --chip: #2c2c2a; --sel: #ffffff;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --ring: rgba(255,255,255,0.10); --accent: #3987e5; --chip: #2c2c2a; --sel: #ffffff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 0 0 6px; }
+p.sub { color: var(--ink2); margin: 0 0 12px; }
+section { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; margin-top: 16px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.lbl { color: var(--muted); font-size: 13px; margin-right: 2px; }
+button { font: inherit; font-size: 14px; color: var(--ink); background: var(--chip); border: 1px solid var(--ring); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+button.on { background: var(--accent); color: #fff; border-color: transparent; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+canvas { width: 100%; aspect-ratio: 1 / 0.85; display: block; cursor: crosshair; background: var(--surface); }
+#legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); margin-top: 8px; }
+#legend span.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+#legend .item { cursor: pointer; user-select: none; } #legend .off { opacity: .35; }
+.ramp { height: 10px; width: 180px; border-radius: 3px; display: inline-block; vertical-align: middle; margin: 0 6px; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+  border-radius: 6px; padding: 8px 10px; font-size: 13px; max-width: 340px; display: none; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.meta { color: var(--muted); font-size: 12px; }
+.nb { border-top: 1px solid var(--grid); padding: 7px 0; font-size: 13px; cursor: pointer; }
+.stat { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.stat div { border: 1px solid var(--ring); border-radius: 8px; padding: 10px 12px; }
+.stat b { font-size: 22px; display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Joke Map</h1>
+  <p class="sub" id="intro"></p>
+
+  <section>
+    <h2>Can a flat picture show the real distance?</h2>
+    <p class="sub">Not fully. Each joke is really a point in 384 directions. Squashing that onto a flat page has to bend some
+      distances. Here is how much each map keeps. Click any dot below to see the real distances, measured before squashing.</p>
+    <div class="stat" id="stats"></div>
+  </section>
+
+  <section class="grid2">
+    <div>
+      <div class="row"><span class="lbl">Map</span><button id="mUmap" class="on">UMAP (keeps close neighbours)</button><button id="mPca">PCA (keeps overall spread)</button></div>
+      <div class="row"><span class="lbl">Colour by</span><button id="cScore" class="on">Score</button><button id="cMode">Mode</button><button id="cDist">Real closeness to picked joke</button></div>
+      <canvas id="cv" role="img" aria-label="Scatter map of jokes"></canvas>
+      <div id="legend"></div>
+    </div>
+    <div>
+      <h2>Picked joke</h2>
+      <div id="picked" class="meta">Click a dot to pick a joke. Its 10 truly closest jokes get rings, and the colours switch to real closeness.</div>
+    </div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+const D = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const N = D.jokes.length, DIM = D.dim, NUM = D.numbers;
+const MODE_COLORS = { light: ["#2a78d6","#eb6834","#1baf7a","#eda100","#e87ba4","#008300","#898781"],
+                      dark:  ["#3987e5","#d95926","#199e70","#c98500","#d55181","#008300","#898781"] };
+const raw = Uint8Array.from(atob(D.vec), c => c.charCodeAt(0));
+const vec = new Int8Array(raw.buffer);
+function sim(a, b) { let s = 0, na = 0, nb = 0; const A = a * DIM, B = b * DIM;
+  for (let k = 0; k < DIM; k++) { const x = vec[A + k], y = vec[B + k]; s += x * y; na += x * x; nb += y * y; }
+  return s / Math.sqrt(na * nb); }
+
+$("intro").textContent = `${N.toLocaleString()} jokes from your ${NUM.jokes_total.toLocaleString()}, up to ${NUM.per_score_cap} per score so the rare high scores show up. ` +
+  `A small model (${NUM.model}) turned each joke into numbers so that jokes with similar meaning sit close together. Local only: rJokes must not be shared.`;
+const pct = x => Math.round(100 * x) + "%";
+$("stats").innerHTML = `
+  <div><b>${pct(NUM.nearest10_kept.umap)} · ${pct(NUM.nearest10_kept.pca)}</b>UMAP · PCA: of each joke's 10 truly closest jokes, how many are also among its 10 closest on the map (random guessing: ${(100 * NUM.nearest10_kept_by_chance).toFixed(1)}%)</div>
+  <div><b>${NUM.distance_kept_rank_agreement.umap.toFixed(2)} · ${NUM.distance_kept_rank_agreement.pca.toFixed(2)}</b>UMAP · PCA: do far-apart jokes stay far apart? (1 = always, 0 = no link). PCA keeps ${pct(NUM.pca_spread_kept)} of the overall spread.</div>
+  <div><b>${NUM.score_vs_neighbour_score_rank_agreement.toFixed(2)}</b>Do jokes that mean similar things get similar scores? A joke's score against the average of its 10 truly closest jokes (1 = always, 0 = no link; with scores shuffled at random: ${NUM.same_with_scores_shuffled.toFixed(2)}; with the length effect taken out: ${NUM.same_with_length_effect_removed.toFixed(2)})</div>`;
+
+let mapKey = "umap", colorBy = "score", picked = -1, closeness = null, neighbours = [], hiddenModes = new Set();
+const isDark = () => getComputedStyle(document.documentElement).getPropertyValue("--page").trim() === "#0d0d0d";
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function ramp(t, stops) { t = Math.max(0, Math.min(1, t)); const k = t * (stops.length - 1), a = Math.floor(k), f = k - a;
+  const A = hex(stops[a]), B = hex(stops[Math.min(a + 1, stops.length - 1)]);
+  return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * f)).join(",")})`; }
+const blues = () => isDark() ? ["#184f95", "#2a78d6", "#6da7ec", "#cde2fb"] : ["#cde2fb", "#86b6ef", "#2a78d6", "#0d366b"];
+
+const cv = $("cv"), ctx = cv.getContext("2d");
+let px = [];
+function layout() { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const pad = 14, W = r.width - 2 * pad, H = r.height - 2 * pad;
+  px = D[mapKey].map(([x, y]) => [pad + x * W, pad + (1 - y) * H]); }
+function colorOf(i) {
+  const j = D.jokes[i];
+  if (colorBy === "mode") return MODE_COLORS[isDark() ? "dark" : "light"][Math.max(0, D.modes.indexOf(j.m))];
+  if (colorBy === "dist" && closeness) return ramp((closeness[i] - closeness.lo) / (closeness.hi - closeness.lo), blues());
+  return ramp(j.s / 11, blues());
+}
+function draw() {
+  const r = cv.getBoundingClientRect(); ctx.clearRect(0, 0, r.width, r.height);
+  const order = [...Array(N).keys()];
+  if (colorBy === "score") order.sort((a, b) => D.jokes[a].s - D.jokes[b].s);
+  if (colorBy === "dist" && closeness) order.sort((a, b) => closeness[a] - closeness[b]);
+  for (const i of order) {
+    if (colorBy === "mode" && hiddenModes.has(D.jokes[i].m)) continue;
+    ctx.fillStyle = colorOf(i); ctx.beginPath(); ctx.arc(px[i][0], px[i][1], 2.6, 0, 7); ctx.fill(); }
+  const sel = getComputedStyle(document.documentElement).getPropertyValue("--sel").trim();
+  ctx.lineWidth = 2; ctx.strokeStyle = sel;
+  for (const i of neighbours) { ctx.beginPath(); ctx.arc(px[i][0], px[i][1], 6, 0, 7); ctx.stroke(); }
+  if (picked >= 0) { ctx.fillStyle = sel; ctx.beginPath(); ctx.arc(px[picked][0], px[picked][1], 5.5, 0, 7); ctx.fill(); }
+  drawLegend();
+}
+function drawLegend() {
+  const L = $("legend");
+  if (colorBy === "mode") {
+    const cols = MODE_COLORS[isDark() ? "dark" : "light"];
+    L.innerHTML = D.modes.map((m, k) => `<span class="item ${hiddenModes.has(m) ? "off" : ""}" data-m="${m}"><span class="sw" style="background:${cols[k]}"></span>${m}</span>`).join("") +
+      `<span class="meta">click a mode to hide or show it</span>`;
+    L.querySelectorAll(".item").forEach(el => el.onclick = () => { const m = el.dataset.m;
+      hiddenModes.has(m) ? hiddenModes.delete(m) : hiddenModes.add(m); draw(); });
+  } else {
+    const g = `linear-gradient(90deg, ${blues().join(",")})`;
+    L.innerHTML = colorBy === "dist" && closeness
+      ? `<span>far from picked joke</span><span class="ramp" style="background:${g}"></span><span>close</span>`
+      : `<span>score 0</span><span class="ramp" style="background:${g}"></span><span>score 11</span>`;
+  }
+}
+function nearest(e) { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = -1, bd = 100;
+  for (let i = 0; i < N; i++) { if (colorBy === "mode" && hiddenModes.has(D.jokes[i].m)) continue;
+    const d = (px[i][0] - x) ** 2 + (px[i][1] - y) ** 2; if (d < bd) { bd = d; best = i; } }
+  return best; }
+const tip = $("tip");
+cv.addEventListener("mousemove", e => { const i = nearest(e);
+  if (i < 0) { tip.style.display = "none"; return; }
+  const j = D.jokes[i];
+  tip.innerHTML = `${esc(j.t.length > 240 ? j.t.slice(0, 240) + "…" : j.t)}<div class="meta">score ${j.s} · ${j.m}` +
+    (closeness && picked >= 0 ? ` · real closeness to picked: ${closeness[i].toFixed(2)}` : "") + `</div>`;
+  tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - 360) + "px"; tip.style.top = (e.clientY + 14) + "px"; });
+cv.addEventListener("mouseleave", () => tip.style.display = "none");
+cv.addEventListener("click", e => { const i = nearest(e); if (i >= 0) pick(i); });
+
+function pick(i) {
+  picked = i; closeness = new Float32Array(N);
+  for (let k = 0; k < N; k++) closeness[k] = sim(i, k);
+  const others = [...Array(N).keys()].filter(k => k !== i).sort((a, b) => closeness[b] - closeness[a]);
+  closeness.lo = closeness[others[others.length - 1]]; closeness.hi = closeness[others[0]];
+  neighbours = others.slice(0, 10);
+  const r = cv.getBoundingClientRect(); const d2 = k => (px[k][0] - px[i][0]) ** 2 + (px[k][1] - px[i][1]) ** 2;
+  const mapTop = new Set(others.slice().sort((a, b) => d2(a) - d2(b)).slice(0, 10));
+  const kept = neighbours.filter(k => mapTop.has(k)).length;
+  const j = D.jokes[i], avg = neighbours.reduce((s, k) => s + D.jokes[k].s, 0) / 10;
+  $("picked").innerHTML = `<div>${esc(j.t)}</div><div class="meta">score ${j.s} · ${j.m}</div>
+    <p class="meta">Its 10 truly closest jokes average score ${avg.toFixed(1)}. On this map, ${kept} of those 10 also look closest.</p>
+    ${neighbours.map(k => `<div class="nb" data-k="${k}">${esc(D.jokes[k].t.length > 160 ? D.jokes[k].t.slice(0, 160) + "…" : D.jokes[k].t)}
+      <div class="meta">real closeness ${closeness[k].toFixed(2)} · score ${D.jokes[k].s} · ${D.jokes[k].m}</div></div>`).join("")}`;
+  $("picked").querySelectorAll(".nb").forEach(el => el.onclick = () => pick(+el.dataset.k));
+  setColor("dist");
+}
+function setMap(k) { mapKey = k; $("mUmap").classList.toggle("on", k === "umap"); $("mPca").classList.toggle("on", k === "pca"); layout(); draw(); if (picked >= 0) pick(picked); }
+function setColor(c) { if (c === "dist" && !closeness) { pick(Math.floor(Math.random() * N)); return; }
+  colorBy = c; ["cScore", "cMode", "cDist"].forEach((id, k) => $(id).classList.toggle("on", ["score", "mode", "dist"][k] === c)); draw(); }
+$("mUmap").onclick = () => setMap("umap"); $("mPca").onclick = () => setMap("pca");
+$("cScore").onclick = () => setColor("score"); $("cMode").onclick = () => setColor("mode"); $("cDist").onclick = () => setColor("dist");
+addEventListener("resize", () => { layout(); draw(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+layout(); draw();
+</script>
+</body>
+</html>

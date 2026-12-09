@@ -1,0 +1,6 @@
+# Separate env for dataviz/ (Python 3.12). build_viewer.py needs nothing beyond the standard library.
+sentence-transformers==6.3.0
+scikit-learn==1.9.1
+umap-learn==0.6.0
+matplotlib==3.11.2
+scipy==1.18.1
