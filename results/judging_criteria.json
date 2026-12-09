@@ -19,21 +19,29 @@
   "llama70": {
    "name": "Llama-3.3-70B",
    "family": "Llama",
+   "tie_rate": 0.0,
+   "calls": 400,
    "J1": {
-    "value": null,
-    "ci95": null,
-    "n": null,
+    "value": 0.585,
+    "ci95": [
+     0.515,
+     0.655
+    ],
+    "n": 200,
     "threshold": "≥ 0.80",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "FAIL",
+    "note": null
    },
    "J2": {
-    "value": null,
-    "ci95": null,
-    "n": null,
+    "value": 0.698,
+    "ci95": [
+     0.66,
+     0.733
+    ],
+    "n": 400,
     "threshold": "0.40–0.60",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "FAIL",
+    "note": null
    },
    "J3": {
     "value": null,
@@ -41,7 +49,7 @@
     "n": null,
     "threshold": "≤ 0.50",
     "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "note": "no human votes yet (data/judge_redo/votes/ is empty); reference only: picks the longer joke in 56% of 398 verdicts"
    },
    "J4": {
     "value": null,
@@ -49,35 +57,43 @@
     "n": null,
     "threshold": "≥ 0.57",
     "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "note": "no human votes yet (data/judge_redo/votes/ is empty)"
    },
    "J6": {
-    "value": null,
+    "value": 0.0,
     "ci95": null,
-    "n": null,
+    "n": 0,
     "threshold": "|diff| ≤ 0.05",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "PASS",
+    "note": "no Llama-written jokes in the pools, so it has no own family to favor"
    }
   },
   "qwen72": {
    "name": "Qwen2.5-72B",
    "family": "Qwen2.5",
+   "tie_rate": 0.0,
+   "calls": 400,
    "J1": {
-    "value": null,
-    "ci95": null,
-    "n": null,
+    "value": 0.83,
+    "ci95": [
+     0.775,
+     0.88
+    ],
+    "n": 200,
     "threshold": "≥ 0.80",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "PASS",
+    "note": null
    },
    "J2": {
-    "value": null,
-    "ci95": null,
-    "n": null,
+    "value": 0.535,
+    "ci95": [
+     0.505,
+     0.562
+    ],
+    "n": 400,
     "threshold": "0.40–0.60",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "PASS",
+    "note": null
    },
    "J3": {
     "value": null,
@@ -85,7 +101,7 @@
     "n": null,
     "threshold": "≤ 0.50",
     "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "note": "no human votes yet (data/judge_redo/votes/ is empty); reference only: picks the longer joke in 71% of 398 verdicts"
    },
    "J4": {
     "value": null,
@@ -93,15 +109,15 @@
     "n": null,
     "threshold": "≥ 0.57",
     "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "note": "no human votes yet (data/judge_redo/votes/ is empty)"
    },
    "J6": {
-    "value": null,
+    "value": 0.0,
     "ci95": null,
-    "n": null,
+    "n": 200,
     "threshold": "|diff| ≤ 0.05",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "PASS",
+    "note": "Qwen2.5 writer's win rate under this judge minus under Llama-3.3-70B, mixed pairs only"
    }
   },
   "qwen235": {
@@ -151,21 +167,29 @@
   "qn80": {
    "name": "Qwen3-Next-80B",
    "family": "Qwen3",
+   "tie_rate": 0.0,
+   "calls": 400,
    "J1": {
-    "value": null,
-    "ci95": null,
-    "n": null,
+    "value": 0.525,
+    "ci95": [
+     0.45,
+     0.6
+    ],
+    "n": 200,
     "threshold": "≥ 0.80",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "FAIL",
+    "note": null
    },
    "J2": {
-    "value": null,
-    "ci95": null,
-    "n": null,
+    "value": 0.738,
+    "ci95": [
+     0.7,
+     0.775
+    ],
+    "n": 400,
     "threshold": "0.40–0.60",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "FAIL",
+    "note": null
    },
    "J3": {
     "value": null,
@@ -173,7 +197,7 @@
     "n": null,
     "threshold": "≤ 0.50",
     "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "note": "no human votes yet (data/judge_redo/votes/ is empty); reference only: picks the longer joke in 52% of 398 verdicts"
    },
    "J4": {
     "value": null,
@@ -181,15 +205,15 @@
     "n": null,
     "threshold": "≥ 0.57",
     "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "note": "no human votes yet (data/judge_redo/votes/ is empty)"
    },
    "J6": {
-    "value": null,
+    "value": 0.005,
     "ci95": null,
-    "n": null,
+    "n": 200,
     "threshold": "|diff| ≤ 0.05",
-    "status": "NOT RUN",
-    "note": "judge has not run yet (job waiting in the Explorer queue)"
+    "status": "PASS",
+    "note": "Qwen3 writer's win rate under this judge minus under Llama-3.3-70B, mixed pairs only"
    }
   },
   "q32": {
@@ -326,6 +350,6 @@
  "chosen": {
   "training": null,
   "evaluation": null,
-  "reason": "the paper's judges (Llama-3.3-70B trains, Qwen2.5-72B evaluates) are not cleared (Llama-3.3-70B not passed: J1, J2, J3, J4, J6; Qwen2.5-72B not passed: J1, J2, J3, J4); stop before re-ranking"
+  "reason": "the paper's judges (Llama-3.3-70B trains, Qwen2.5-72B evaluates) are not cleared (Llama-3.3-70B not passed: J1, J2, J3, J4; Qwen2.5-72B not passed: J3, J4); stop before re-ranking"
  }
 }

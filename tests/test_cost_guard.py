@@ -106,7 +106,7 @@ def test_a_run_judges_both_orders_writes_the_clusters_format_and_resumes(tmp_pat
     assert all(set(r) >= {"prompt_id", "a", "b", "judge", "winner", "pa", "pb", "pt", "provider", "cost"} for r in rows)
     b = sent[0]
     assert b["model"] == "meta-llama/llama-3.3-70b-instruct" and b["temperature"] == 0 and b["max_tokens"] == 1
-    assert b["logprobs"] is True and b["provider"] == {"require_parameters": True, "quantizations": ["fp8"]}
+    assert b["logprobs"] is True and b["provider"] == {"require_parameters": True, "ignore": ["Cloudflare"], "quantizations": ["fp8"]}
     assert j.run(items, groups, out, (1e-6, 1e-6)) == 0 and len(sent) == 6  # restart: nothing re-sent
     assert cg.Guard(tmp_path / "s.json").total == pytest.approx(6 * 0.0001)
 
@@ -127,6 +127,18 @@ def test_rate_limits_are_retried_and_other_errors_raise(tmp_path):
         j2.run(items, groups, tmp_path / "o2.jsonl", (1e-6, 1e-6))
 
 
+def test_timeouts_are_retried(tmp_path):
+    calls = []
+    def post(body):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TimeoutError("The read operation timed out")
+        return reply([("A", 1.0)])
+    items, groups = tiny_data(1)
+    j = oj.OpenRouterJudge("qn80", "k", cg.Guard(tmp_path / "s.json", out=lambda *_: None), post=post, sleep=lambda s: None, out=lambda *_: None)
+    assert j.run(items, groups, tmp_path / "o.jsonl", (1e-6, 1e-6)) == 2 and len(calls) == 3
+
+
 def test_a_run_whose_estimate_passes_the_limit_sends_nothing(tmp_path):
     sent = []
     items, groups = tiny_data()
@@ -144,6 +156,14 @@ def test_prices_take_the_dearest_allowed_provider_and_need_logprobs():
     assert oj.prices_for(info) == (3e-7, 2e-7)
     assert oj.prices_for(info, quant=[]) == (9e-7, 9e-7)
     assert oj.prices_for({"endpoints": [{"quantization": "fp8", "logprobs": False, "prompt_price": 1, "completion_price": 1}]}) is None
+
+
+def test_without_probabilities_the_request_leaves_them_out_and_prices_ignore_them(tmp_path):
+    j = oj.OpenRouterJudge("qwen72", "k", cg.Guard(tmp_path / "s.json"), logprobs=False)
+    body = j.request([{"role": "user", "content": "x"}])
+    assert "logprobs" not in body and "top_logprobs" not in body and body["max_tokens"] == 1
+    info = {"endpoints": [{"quantization": "fp8", "logprobs": False, "prompt_price": 3e-7, "completion_price": 4e-7}]}
+    assert oj.prices_for(info) is None and oj.prices_for(info, logprobs=False) == (3e-7, 4e-7)
 
 
 def test_the_key_comes_from_backend_env_and_a_missing_key_stops(tmp_path, monkeypatch):

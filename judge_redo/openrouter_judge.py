@@ -29,9 +29,10 @@ MODELS = {
     "llama70": "meta-llama/llama-3.3-70b-instruct",
     "qwen72": "qwen/qwen-2.5-72b-instruct",
     "qn80": "qwen/qwen3-next-80b-a3b-instruct",
-    "q32": "qwen/qwen2.5-32b-instruct",
 }
+NOT_ON_OPENROUTER = {"q32": "Qwen2.5-32B-Instruct isn't served (checked 2026-12-08); it runs on the cluster"}
 QUANT = ["fp8"]  # closest to the cluster's FP8 judges
+IGNORE = ["Cloudflare"]  # lists logprobs but returned none in the 20-call test (2026-12-08)
 
 # --- copied exactly from ~/humorgen/train/judge.py (do not reword) ---------------------------------------------------------
 JUDGE_SYSTEM = "You are an expert comedy judge with a great sense of humor."
@@ -111,17 +112,21 @@ def read_answer(body: dict) -> dict:
 
 
 class OpenRouterJudge:
-    def __init__(self, judge: str, key: str, guard: Guard, post=None, quantizations=QUANT, sleep=time.sleep, out=print):
-        self.judge, self.model, self.key, self.guard = judge, MODELS[judge], key, guard
+    def __init__(self, judge: str, key: str, guard: Guard, post=None, quantizations=QUANT, sleep=time.sleep, out=print,
+                 logprobs: bool = True):
+        self.judge, self.model, self.key, self.guard, self.logprobs = judge, MODELS[judge], key, guard, logprobs
         self.post = post or (lambda body: http("POST", f"{API}/chat/completions", key, body))
         self.quant, self.sleep, self.out = quantizations, sleep, out
 
     def request(self, msgs: list[dict]) -> dict:
-        provider = {"require_parameters": True}
+        provider = {"require_parameters": True, "ignore": IGNORE}
         if self.quant:
             provider["quantizations"] = self.quant
-        return {"model": self.model, "messages": msgs, "temperature": 0, "max_tokens": 1, "logprobs": True,
-                "top_logprobs": 5, "provider": provider, "usage": {"include": True}}
+        body = {"model": self.model, "messages": msgs, "temperature": 0, "max_tokens": 1, "provider": provider,
+                "usage": {"include": True}}
+        if self.logprobs:  # no provider for this model returns them: the answer letter alone decides (plan, step 1)
+            body.update(logprobs=True, top_logprobs=5)
+        return body
 
     def call(self, msgs: list[dict], fallback_cost: float) -> dict:
         for attempt in range(5):
@@ -132,6 +137,11 @@ class OpenRouterJudge:
                 if e.code not in (408, 429, 500, 502, 503, 504) or attempt == 4:
                     raise
                 self.out(f"retry {attempt + 1}/5 after HTTP {e.code}")
+                self.sleep(2 ** attempt)
+            except (TimeoutError, urllib.error.URLError, ConnectionError) as e:  # a slow provider or a dropped connection
+                if attempt == 4:
+                    raise
+                self.out(f"retry {attempt + 1}/5 after {type(e).__name__}")
                 self.sleep(2 ** attempt)
         cost = (body.get("usage") or {}).get("cost")
         self.guard.add(cost, fallback_cost)
@@ -177,9 +187,10 @@ def model_info(model: str) -> dict:
     return {"model": model, "endpoints": eps}
 
 
-def prices_for(info: dict, quant=QUANT) -> tuple[float, float] | None:
-    """The highest prices among the providers the request may use (logprobs, and fp8 if any), so the estimate is safe."""
-    ok = [e for e in info["endpoints"] if e["logprobs"] and (not quant or e["quantization"] in quant)]
+def prices_for(info: dict, quant=QUANT, logprobs: bool = True) -> tuple[float, float] | None:
+    """The highest prices among the providers the request may use (logprobs if asked, and fp8 if any), so the
+    estimate is safe."""
+    ok = [e for e in info["endpoints"] if (e["logprobs"] or not logprobs) and (not quant or e["quantization"] in quant)]
     if not ok:
         return None
     return max(e["prompt_price"] for e in ok), max(e["completion_price"] for e in ok)
@@ -188,13 +199,15 @@ def prices_for(info: dict, quant=QUANT) -> tuple[float, float] | None:
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["models", "run"])
-    ap.add_argument("--judge", choices=list(MODELS))
+    ap.add_argument("--judge", choices=list(MODELS) + list(NOT_ON_OPENROUTER))
     ap.add_argument("--pairs", type=int, help="first N pairs only (dry run)")
     ap.add_argument("--data", type=pathlib.Path, default=ROOT / "data" / "judge_redo")
     ap.add_argument("--yes", action="store_true", help="spend money; without it only the estimate is printed")
     a = ap.parse_args(argv)
     if a.cmd == "models":
         lines = ["# OpenRouter judge models", "", "| Judge | Model id | Provider | Quantization | Logprobs | $ per 1M prompt tokens | $ per 1M output tokens |", "|---|---|---|---|---|---|---|"]
+        for j, why in NOT_ON_OPENROUTER.items():
+            lines.append(f"| {j} | — | {why} | — | — | — | — |")
         for j, m in MODELS.items():
             try:
                 info = model_info(m)
@@ -211,15 +224,18 @@ def main(argv=None):
         return
     if not a.judge:
         raise SystemExit("run needs --judge")
+    if a.judge in NOT_ON_OPENROUTER:
+        raise SystemExit(NOT_ON_OPENROUTER[a.judge])
     info = model_info(MODELS[a.judge])
-    quant = QUANT
-    prices = prices_for(info, quant)
+    quant, logprobs, prices = QUANT, True, None
+    for quant, logprobs in ((QUANT, True), ([], True), (QUANT, False), ([], False)):  # most like the cluster first
+        prices = prices_for(info, quant, logprobs)
+        if prices:
+            break
     if prices is None:
-        quant = []
-        prices = prices_for(info, quant)
-        print(f"no fp8 provider with logprobs for {MODELS[a.judge]}; using any provider with logprobs")
-    if prices is None:
-        raise SystemExit(f"no provider returns logprobs for {MODELS[a.judge]}; not run")
+        raise SystemExit(f"no provider serves {MODELS[a.judge]}; not run")
+    print(f"{a.judge}: providers {'in fp8' if quant else 'of any precision'}, "
+          f"{'with probabilities' if logprobs else 'WITHOUT probabilities (answer letter only)'}")
     items, groups = load(a.data, a.pairs)
     guard = Guard(a.data / "openrouter_spend.json")
     if not a.yes:
@@ -228,7 +244,7 @@ def main(argv=None):
         print(f"{a.judge}: up to {todo} calls, estimate ${estimate(toks, *prices):.4f}, spent so far ${guard.total:.4f}. "
               "Nothing sent. Add --yes to run.")
         return
-    OpenRouterJudge(a.judge, api_key(), guard, quantizations=quant).run(items, groups, a.data / f"tryout_{a.judge}.jsonl", prices)
+    OpenRouterJudge(a.judge, api_key(), guard, quantizations=quant, logprobs=logprobs).run(items, groups, a.data / f"tryout_{a.judge}.jsonl", prices)
     print(f"done; total OpenRouter spend ${guard.total:.4f}")
 
 
