@@ -345,3 +345,10 @@ Later, during the 90k extension run:
 
 - **Symptom 1:** building the B-vs-S2 vote, `versus_records` said "run first" although the bits existed. **Cause:** `run_dir` defaults its slot seed to Exp 33's (`exp32`); Exp 47 writes with `exp47`, and `main()`'s `review` called `run_dir(exp=exp, ...)` without the seed, so `review --exp 47` would have refused too. **Caught by:** a dry run before the user voted. **Fix:** pass `seed=exp.slot_seed` in both calls.
 - **Symptom 2:** `run --exp 47 --arm A --writer S|B` stopped twice at warm-up: "not all on the GPU: Ollama does not list it", with nothing written. **Cause:** not found; it happened only when the writer started cold, and a hand-run warm-up passed (7.9 s, 100% GPU). **Caught by:** the warm-up check (D-109). **Fix (workaround):** load each writer with a short request (`keep_alive` 60m) and unload the others before its run.
+
+## 2026-12-12 · An adopted setting was never turned on: live shows ran without everyday topics
+
+- **Symptom:** in a live show with the market line unticked, writer B opened 7 of 8 bits with "I was built" (23 of 24 versions), the hardware fallback D-134 had fixed (47% to 5% of bits).
+- **Cause:** D-134 adopted `MATERIAL=everyday` for B, but the code default stayed off and the main checkout's `backend/.env` never got the line (the vision fork's did). The ticked-by-default market line had given every bit something to talk about, which hid it.
+- **Caught by:** a live show after D-148 unticked the market line; the session log's requests had `topic` on one bit of 8.
+- **Fix:** live rooms default to `everyday` when `MATERIAL` is unset; sim keeps off. Lesson: an "adopt" in a decision needs the default flipped in code in the same PR, not only a note to set the env.
