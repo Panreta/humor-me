@@ -9,88 +9,98 @@ vehicle.
 
 ## Architecture
 
-What is built through T11 (solid boxes) and what is still planned (dashed). The judge, SFT and DPO plug in at the
-generator and the selector. The camera snapshot, speech recognition, banter and roasts are after the Dec 8 demo and are not drawn.
+The system as built (solid boxes) and what is still planned (dashed). A show is 8 bit slots of 5 lines each. The camera
+snapshot, speech recognition, banter and roasts come after the Dec 8 demo and are not drawn.
 
 ```mermaid
 %%{init: {"theme": "default"}}%%
 flowchart LR
     subgraph Browser["Browser: operator UI (Next.js)"]
-        UI["Operator UI<br/>start form, consent box,<br/>reaction keys W K Space D"]
-        WAVE["Waveform<br/>(playback audio only)"]
-        REC["Recorder<br/>mono 16 kHz, enhancements off"]
-        RATE["Rating prompt<br/>1 to 5 or Skip"]
+        UI["Operator UI<br/>setup form, consent box,<br/>writer picker, tonight's context"]
+        KEYS["Reaction keys W K Space D<br/>per line, then one per bit"]
+        WAVE["Waveform<br/>(lines hidden unless debug)"]
+        REC["Recorder<br/>mono 16 kHz"]
+        RATE["Show rating<br/>1 to 5 or Skip"]
     end
 
     subgraph Backend["Backend: FastAPI websocket, one show at a time"]
         PROTO["Protocol<br/>checked messages"]
-        LOOP["Show loop<br/>8 bits x 5 jokes,<br/>render-ahead, bridge lines"]
+        LOOP["Show loop<br/>8 bit slots x 5 lines,<br/>next-bit guess, bridge lines"]
         DIR["Director<br/>LinUCB + eps 0.2,<br/>rebuilt by replay"]
-        GEN["Generator<br/>Gemini: 3 threads per bit,<br/>bank fallback"]
-        SAFE["Safety filter<br/>rules + LLM verdict,<br/>fails closed"]
+        GEN["Writer calls<br/>3 threads per bit,<br/>bank fallback"]
+        SAFE["Safety filter<br/>rules + Haiku verdict,<br/>fails closed"]
         TTS["Voice<br/>Kokoro on CPU"]
-        BTN["Button reward source<br/>last press wins"]
+        SRC["Reward source<br/>bit rating / 3"]
         SIM["Simulated room<br/>(sim/audience.yaml)"]
     end
 
+    subgraph Models["Models"]
+        OLL["Trained writer on Ollama<br/>B by default, laptop GPU"]
+        HAIKU["Claude Haiku<br/>safety check"]
+    end
+
     subgraph Disk["data/sessions (gitignored)"]
-        LOG[("Session log v2<br/>JSONL, one file per show")]
+        LOG[("Session log<br/>JSONL, one file per show")]
         WAV[("Room audio<br/>WAV beside the log")]
     end
 
-    subgraph Offline["Offline scoring"]
-        ACC["Acceptance run<br/>sim/acceptance.py:<br/>checks, label spread, noise"]
+    subgraph Offline["Offline"]
+        EXP["Experiments<br/>sim + notebooks"]
+        TRAIN["Writer training<br/>SFT then DPO (Explorer)"]
         METRICS[("reports/metrics<br/>numbers only")]
     end
 
-    DET["Laugh detector<br/>(planned: Stage 1)"]
-    JUDGE["Judge, SFT, DPO<br/>(model track, planned)"]
+    DET["Laugh detector<br/>(planned)"]
 
     UI -->|"start, context, consent"| PROTO
-    UI -->|"reaction keys"| PROTO
+    KEYS -->|"line labels, bit rating"| PROTO
     RATE -->|"rating 1 to 5"| PROTO
     REC -->|"PCM frames"| PROTO
     PROTO --> LOOP
-    LOOP -->|"bit context"| DIR
+    LOOP -->|"room, slot, last mode"| DIR
     DIR -->|"mode"| LOOP
-    LOOP -->|"mode, bit"| GEN
-    GEN -->|"candidates"| SAFE
+    LOOP -->|"mode, topic"| GEN
+    GEN <--> OLL
+    GEN -->|"3 threads"| SAFE
+    SAFE <--> HAIKU
     SAFE -->|"passing lines"| LOOP
     LOOP -->|"line text"| TTS
     TTS -->|"WAV"| LOOP
-    LOOP -->|"line + audio"| WAVE
-    BTN -->|"levels 0 to 3"| LOOP
-    SIM -->|"levels 0 to 3"| LOOP
-    PROTO --> BTN
+    LOOP -->|"line audio"| WAVE
+    PROTO --> SRC
+    SIM -->|"levels 0 to 3"| SRC
+    SRC -->|"reward"| DIR
     LOOP -->|"every row"| LOG
     PROTO -->|"rating row after show_end"| LOG
     PROTO -->|"frames"| WAV
     LOG -->|"replay at show start"| DIR
-    LOG --> ACC
-    WAV --> ACC
-    ACC --> METRICS
+    LOG --> EXP
+    EXP --> METRICS
+    TRAIN -->|"merged model"| OLL
     WAV -.->|"audio"| DET
-    DET -.->|"shadow labels"| LOG
-    JUDGE -.->|"selector, model"| GEN
+    DET -.->|"laugh level"| SRC
 
     classDef rl fill:#d4f4dd,stroke:#2e7d32,color:#000
     classDef model fill:#e8dcf8,stroke:#6a1b9a,color:#000
     classDef data fill:#fff4c2,stroke:#b8860b,color:#000
     classDef infra fill:#d6e9fb,stroke:#1565c0,color:#000
     classDef ui fill:#fbdce8,stroke:#ad1457,color:#000
+    classDef api fill:#ffe0c2,stroke:#e65100,color:#000
     classDef stop fill:#f8d7d7,stroke:#c62828,color:#000
-    classDef planned stroke-dasharray:5 5
-    class UI,WAVE,REC,RATE ui
-    class DIR,BTN,SIM rl
-    class GEN,JUDGE model
+    classDef planned fill:#f5f5f5,stroke:#757575,color:#000,stroke-dasharray:5 5
+    class UI,KEYS,WAVE,REC,RATE ui
+    class DIR,SRC,SIM,EXP rl
+    class GEN,OLL,TRAIN model
     class LOG,WAV,METRICS data
-    class PROTO,LOOP,TTS,ACC infra
+    class PROTO,LOOP,TTS infra
+    class HAIKU api
     class SAFE stop
-    class DET,JUDGE planned
+    class DET planned
 ```
 
 Invariants this keeps: audio only in the loop (no face or video), every row needed to replay a show is in the log, the
-mode never reaches the browser, and a rating is the reported outcome, never a training reward.
+mode never reaches the browser, and the operator's rating of each bit is the training reward while the show's 1 to 5
+rating is only reported (D-136).
 
 ### Two learning timescales
 
