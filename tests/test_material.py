@@ -435,6 +435,25 @@ def test_the_setting_everyday_selects_the_variant_and_the_default_stays_off():
     assert material.variant({}) is None and material.variant({"MATERIAL": "0"}) is None
 
 
+def test_a_live_show_defaults_to_everyday_topics_and_sim_stays_off(monkeypatch, tmp_path):
+    from app import safety
+    blocklist = tmp_path / "blocklist.local.txt"
+    blocklist.write_text("someword\n", encoding="utf-8")
+    monkeypatch.setattr(safety, "BLOCKLIST_LOCAL", blocklist)
+    for name in ("JOKE_WRITER_PROVIDER", "JOKE_WRITER_MODEL", "SAFETY_CHECK_PROVIDER", "SAFETY_CHECK_MODEL", "GEMINI_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", "http://x")
+    monkeypatch.setenv("LLM_MODEL", "m")
+    monkeypatch.delenv("MATERIAL", raising=False)
+    live = generate.llm_stack("live")[0]
+    assert live.material.variant == "everyday" and "+mat-everyday-v1" in live.generator_id  # D-134's adoption, no .env line
+    assert generate.llm_stack("sim")[0].material is None  # sim and cached experiments unchanged
+    for off in ("0", "off", ""):
+        monkeypatch.setenv("MATERIAL", off)
+        assert generate.llm_stack("live")[0].material is None  # an explicit off still wins
+    assert material.variant({}, default="everyday") == "everyday" and material.variant({"MATERIAL": "topic"}, default="everyday") == "topic"
+
+
 def test_the_everyday_request_is_topic_only_with_the_topic_paragraph_and_its_own_generator_id():
     w = Writer()
     g = generate.ThreadGenerator(w, material=emat())

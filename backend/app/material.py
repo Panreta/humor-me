@@ -117,9 +117,11 @@ class ShowMaterial:
             self._fact_uses[f] = self._fact_uses.get(f, 0) + 1
 
 
-def variant(environ=None) -> str | None:
-    """The MATERIAL setting: off (None) unless 1, true, yes, on or full (topic and facts, D-117), topic (D-118) or everyday (D-134)."""
-    value = (os.environ if environ is None else environ).get("MATERIAL", "0").strip().lower()
+def variant(environ=None, default: str = "0") -> str | None:
+    """The MATERIAL setting: off (None) unless 1, true, yes, on or full (topic and facts, D-117), topic (D-118) or everyday
+    (D-134). `default` applies only when MATERIAL is unset: live shows pass everyday (D-134 adopted it for B), sim keeps off
+    so cached experiments rerun unchanged. An explicit 0, off or empty value is still off."""
+    value = (os.environ if environ is None else environ).get("MATERIAL", default).strip().lower()
     if value in (TOPIC, EVERYDAY_ONLY):
         return value
     return FULL if value in ("1", "true", "yes", "on", FULL) else None
