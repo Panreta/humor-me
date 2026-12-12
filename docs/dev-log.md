@@ -341,6 +341,16 @@ Later, during the 90k extension run:
 - **Determinism checks** (`md5sum` of outputs) made refactors safe.
 - **Don't print transcript text in tooling output**: masked shapes and counts were enough to debug most issues.
 
+## 2026-12-11 · (found in humor-me-vision, ported 12-12) The writer copied an opener from its own "already told" list into three later bits
+- **Symptom:** in live show `4fdaa9aab355` (writer B), bits 1, 3, 4 and 7 opened with the same line ("I'm a robot, so I don't understand why humans keep asking me to explain gym memberships."), so the show felt like one connected gym bit.
+- **Cause:** each request lists `premises_already_told` so the writer avoids them. B reports its first line as the premise, so the list held that exact line, and at bit 3 B copied it instead of avoiding it, ignoring its topic. Each copy went back into the list, so bits 4 and 7 copied it too. The director only picks the style; it never touches the prompt. Nothing rejected a played-again opener.
+- **Caught by:** the user, live. Across all live logs: 3 repeats in 93 of B's bits (all this show), 0 in 92 of S2e1D2's.
+- **Fix:** the thread pick sets aside any draft whose opening line repeats one already played this show, word for word (`distinct.line_key`, `heard_openers`; `_pick_thread(heard=...)`). Replayed on this show's own drafts, bits 3, 4 and 7 each had a fresh draft to pick. If every draft repeats, the pick is unchanged.
+
+## 2026-12-08 · (found in humor-me-vision, ported 12-12) Live shows: bar topics at a work event; old logs blocked every start
+- **Symptom 1:** a `company_event` show with `MATERIAL=everyday` played two bar bits (a bar's signature drink, a bar regular's stool). **Cause:** the live topic draw skipped `adult` topics only for teen rooms; S2's training pool gives them to bar rooms only, and the live code never got that rule. **Caught by:** the user, live. **Fix:** `ShowMaterial.draw` takes the venue and draws adult topics only in a bar room (D-134 addendum, `backend/app/material.py`).
+- **Symptom 2:** every show start failed with "missing envelope fields ['schema']". **Cause:** 9 three-line demo logs from mid-November in `data/sessions/` carry no `schema` field; `load_sessions` skips only `schema: 0` logs and refuses anything else it can't read. **Caught by:** the first test run of the face capture branch. **Fix (workaround):** the 9 files moved out of `data/sessions/` (nothing deleted). In humor-me the same 9 logs broke `decisions-live.ipynb`'s ledger check on 2026-12-12; they were moved to `local/moved-from-worktrees/pre-schema-sessions/`. A code fix to skip schema-less logs is still to do.
+
 ## 2026-12-02 · Exp 47: `review` looked in the wrong run folder; cold writers failed the GPU check
 
 - **Symptom 1:** building the B-vs-S2 vote, `versus_records` said "run first" although the bits existed. **Cause:** `run_dir` defaults its slot seed to Exp 33's (`exp32`); Exp 47 writes with `exp47`, and `main()`'s `review` called `run_dir(exp=exp, ...)` without the seed, so `review --exp 47` would have refused too. **Caught by:** a dry run before the user voted. **Fix:** pass `seed=exp.slot_seed` in both calls.
