@@ -1,0 +1,19 @@
+{"params": {"answers_digest": "2f9db5c9", "key_digest": "17391c01"}, "results": {
+  "raters": 7,
+  "votes": 84,
+  "decided": 68,
+  "S2e1D2_wins": 32,
+  "B_wins": 36,
+  "equal": 16,
+  "S2e1D2_share": 0.4706,
+  "ci95": [0.3567, 0.5876],
+  "bar": 0.6,
+  "min_votes": 60,
+  "verdict": "bar not met: B stays",
+  "raters_leaning": {"S2e1D2": 3, "B": 4, "even": 0},
+  "per_rater": [{"S2e1D2": 4, "B": 5, "equal": 3}, {"S2e1D2": 9, "B": 3, "equal": 0}, {"S2e1D2": 5, "B": 2, "equal": 5}, {"S2e1D2": 2, "B": 7, "equal": 3}, {"S2e1D2": 4, "B": 6, "equal": 2}, {"S2e1D2": 5, "B": 4, "equal": 3}, {"S2e1D2": 3, "B": 9, "equal": 0}],
+  "pairs": 12,
+  "repeats_dropped": 0,
+  "skipped_by_name": 1,
+  "note": "Votes from one person are alike, so the interval treats them as independent and is too narrow; read raters_leaning beside it."
+}}
