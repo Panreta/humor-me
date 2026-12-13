@@ -71,7 +71,7 @@ flowchart LR
     DETECT["Laugh detector<br/>(future work)"]
 
     UI <-->|"websocket"| LOOP
-    LOOP -->|"keys = reward"| DIR
+    LOOP -->|"bit rating = reward"| DIR
     DIR -->|"mode"| WRITE
     WRITE <--> OLLAMA
     WRITE --> SAFE
