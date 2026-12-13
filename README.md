@@ -107,6 +107,11 @@ flowchart LR
 
 Source: [architecture.mmd](docs/figures/architecture.mmd). Picture: [architecture.png](docs/figures/architecture.png).
 
+The two learning loops on their own: the live loop updates the director from the operator's rating of each bit, and
+the offline training loop turns Claude Haiku's pairwise preferences into a new writer. Adapted from a diagram by
+Tingyu Zhang. Source: [pipeline-loops.mmd](docs/figures/pipeline-loops.mmd). Picture:
+[pipeline-loops.png](docs/figures/pipeline-loops.png).
+
 Build order: **setup → offline data (rJokes labels, simulated audience) → director and writer
 experiments → backend + frontend (live)**. The backend and frontend can be built in parallel
 with the offline work. The dashed boxes are future work.
