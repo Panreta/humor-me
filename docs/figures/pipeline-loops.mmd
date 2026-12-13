@@ -1,0 +1,41 @@
+%%{init: {"theme": "default"}}%%
+flowchart LR
+    subgraph LIVE["Live loop: one show, 8 bits"]
+        direction TB
+        ROOM["Room<br/>venue, energy, age"]
+        DIR["LinUCB director<br/>picks a persona"]
+        WRITE["Writer<br/>3 versions per bit"]
+        SAFE["Safety filter<br/>word rules + LLM check"]
+        TTS["Kokoro voice<br/>performs the bit"]
+        RATE["Operator rates<br/>the whole bit, 0 to 3"]
+        ROOM --> DIR
+        DIR -->|"persona"| WRITE
+        WRITE --> SAFE
+        SAFE -->|"one safe version"| TTS
+        TTS --> RATE
+        RATE -->|"reward =<br/>rating / 3"| DIR
+    end
+
+    subgraph TRAIN["Training loop: offline, on the cluster"]
+        direction TB
+        GEN["Base writer<br/>3 versions per prompt"]
+        JUDGE["Claude Haiku compares<br/>pairs, in both orders"]
+        FIT["SFT, then DPO"]
+        GEN --> JUDGE
+        JUDGE -->|"consistent pairs"| FIT
+    end
+
+    LIVE <-.-|"new writer"| TRAIN
+
+    style LIVE fill:#fafafa,stroke:#999
+    style TRAIN fill:#fafafa,stroke:#999
+    classDef ctx fill:#dbe9f7,stroke:#1f5fa8,color:#111
+    classDef policy fill:#d8f0dc,stroke:#2e7d32,color:#111
+    classDef model fill:#ece0f5,stroke:#6a1b9a,color:#111
+    classDef check fill:#fde2cf,stroke:#d4622a,color:#111
+    classDef human fill:#fbdce6,stroke:#ad1457,color:#111
+    class ROOM ctx
+    class DIR,FIT policy
+    class WRITE,GEN,TTS model
+    class SAFE,JUDGE check
+    class RATE human
