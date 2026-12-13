@@ -98,6 +98,9 @@ flowchart LR
     class DET planned
 ```
 
+Source: [design-architecture.mmd](figures/design-architecture.mmd) (same diagram; change both). Picture:
+[design-architecture.png](figures/design-architecture.png).
+
 Invariants this keeps: audio only in the loop (no face or video), every row needed to replay a show is in the log, the
 mode never reaches the browser, and the operator's rating of each bit is the training reward while the show's 1 to 5
 rating is only reported (D-136).
