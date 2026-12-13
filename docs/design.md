@@ -96,6 +96,11 @@ flowchart LR
     class HAIKU api
     class SAFE stop
     class DET planned
+    style Browser fill:#fffafc,stroke:#ad1457
+    style Backend fill:#f7fbff,stroke:#1565c0
+    style Models fill:#fbf8ff,stroke:#6a1b9a
+    style Disk fill:#fffdf5,stroke:#b8860b
+    style Offline fill:#f8fff9,stroke:#2e7d32
 ```
 
 Source: [design-architecture.mmd](figures/design-architecture.mmd) (same diagram; change both). Picture:
