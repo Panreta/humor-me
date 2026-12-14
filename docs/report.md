@@ -1,5 +1,7 @@
 # Reading the Room: a robot comedian that learns its audience
 
+**Authors:** Supriya Kotturu, Tingyu Zhang
+
 A short summary of our RL course final project report (December 2026). It covers the question, the method, the main
 results and the limits. The numbers behind every claim are in [decisions.md](decisions.md) and [metrics.md](metrics.md).
 
