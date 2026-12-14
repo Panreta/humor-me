@@ -46,7 +46,11 @@ Optimist or Absurdist. A show is 8 bits.
 
 ![The live system at a glance](figures/architecture-report.png)
 
-*The live system. A deeper architecture is in [design.md](design.md).*
+*The live system at a glance.*
+
+![The detailed architecture](figures/design-architecture.png)
+
+*The detailed architecture: every component of the live show, what crosses each boundary, and where logs and training feed back. Source and explanation: [design.md](design.md).*
 
 ![The two loops](figures/pipeline-loops.png)
 
