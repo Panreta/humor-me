@@ -3,8 +3,8 @@
 A voice-only stand-up comedy robot that learns which comedic style works in which room.
 Before each bit (5 jokes on one premise) a **director**, a contextual bandit (LinUCB), picks one of six
 modes, such as Neurotic or Cynic. A small writer model, fine-tuned with SFT and then DPO, writes the bit.
-A safety filter checks it, a local voice speaks it, and the operator presses a key for how hard each joke
-landed. That key press is the reward, and the director carries what it learns from show to show.
+A safety filter checks it, a local voice speaks it, and after the bit's last line the operator presses one key
+for how well the whole bit landed. That rating is the reward, and the director carries what it learns from show to show.
 RL course final project (demo Dec 8, 2026; presentation and report Dec 14).
 
 **Report:** [Reading the Room: a robot comedian that learns its audience](docs/report.md), a short summary of the final report.
