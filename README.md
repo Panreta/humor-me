@@ -7,6 +7,8 @@ A safety filter checks it, a local voice speaks it, and the operator presses a k
 landed. That key press is the reward, and the director carries what it learns from show to show.
 RL course final project (demo Dec 8, 2026; presentation and report Dec 14).
 
+**Report:** [Reading the Room: a robot comedian that learns its audience](docs/report.md), a short summary of the final report.
+
 | | |
 |---|---|
 | **Report** | [Summary of the final report](docs/report.md): the question, method, results and limits in a short read |
