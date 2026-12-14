@@ -840,8 +840,8 @@ Answer out loud, then check the section in brackets.
 
 ## 9. The live show: one bit, step by step
 
-Sections 1 to 8 were the plan and the simulator. This is what runs on stage now. Your own picture and
-tables: [design.md](design.md) (simple page, detailed page, one-bit diagram). Read it beside this section.
+Sections 1 to 8 were the plan and the simulator. This is what runs on stage now. The architecture
+diagram is in [design.md](design.md). Read it beside this section.
 
 **Why it is built as a loop of bits.** A show is 8 bits of 5 jokes (D-25, D-28). Everything below happens once per
 bit, because the bit is the smallest unit that can carry a premise, build and pay off (D-21, D-76), and one
