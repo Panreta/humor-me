@@ -1090,6 +1090,14 @@ Idea: a comic's best material is what everyone already has in mind tonight (S&P 
 
 Problem: in one live show 7 of 8 bits opened "I just got a notification". Two fixes tried together: tell the writer how earlier bits opened and what they were about (gen-v6), and pick the thread least like what already played. 10 paired simulated shows of 8 bits on writer B: bits 2 to 8 reusing an earlier opener: 74% today vs 60% with both (bar 25%; paired difference 14 points, range -1 to +29, bar: above 0). Not adopted; both are per-show toggles, off. Why: "I was built..." opened 35 of 80 bits without the changes and 37 of 80 with them. The writer ignores the instruction and its 3 drafts open alike, so the pick has nothing different to choose. Not separated: which change would have helped. Next: D-130 assigns each bit an opening style.
 
+
+### 12.7 Smaller checks not covered above
+
+- **Exp 9, rJokes hand check (105 jokes).** Persona labels were 92% precise at the labelled mix; misses leaned to Wordsmith. The judge's safety flags caught 0 of 16 rows a person flagged, so safety never relies on them.
+- **Exp 20, show timing with the LLM writer (3 simulated shows).** Dead air inside a bit p95 0.002 s, longest gap between bits 0.004 s, about 83 requests for 5 shows; the bank supplied 0% of jokes.
+- **Exp 29, where a bit's wait goes (4 shows, 23 bits).** Writer 34%, voice 28%, safety 22%, overhang 17%: inconclusive, so no fix was built on it. The next-bit guess (Exp 31) later removed most waits.
+- **Exp 42, name rescue for tonight's headlines (D-128).** Built and tested with fake clients, off by default; the real fetch and hand check were never run, so it has no result.
+- **Exp 17** was reserved for the teammate's judge API (PR #37) and has no result.
 ---
 
 ## 13. Honest limits
