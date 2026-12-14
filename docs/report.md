@@ -59,12 +59,33 @@ Optimist or Absurdist. A show is 8 bits.
 We tested directors in a simulated room over 300-show careers. The room's taste came from two sources: an AI judge's
 ratings of the personas, and persona labels on 90,000 Reddit jokes with their upvotes.
 
+![The judge's win rate per persona](../reports/figures/decision-plot/14-judge-modes.png)
+
+*Taste 1: the AI judge's win rate for each persona.*
+
+![People's taste against the judge's](figures/people-vs-judge.png)
+
+*Taste 2 against taste 1: people and the judge agree only in part (Spearman rho 0.20 to 0.37).*
+
+![Length moves upvotes more than persona](../reports/figures/decision-plot/30-length-confound.png)
+
+*Joke length moves upvotes about twice as much as persona, so personas are compared within length groups.*
+
+![Best persona in each kind of room](../reports/figures/decision-plot/15-best-mode-by-room.png)
+
+*The best persona changes with the room; four personas are best somewhere.*
+
+
 LinUCB kept **96 to 97% of the laughs** of an oracle that knows the room's taste, under both tastes. Under the judge's
 taste it got **18% more laughs** than always performing as the Neurotic, the persona the judge rates funniest. It was
 ahead within the first 10 shows, which matters for a demo of a few shows. Directors that share learning across rooms
 lost less than a third as many laughs as one that learns each room alone.
 
 ![Directors under both tastes](figures/directors-two-tastes.png)
+
+![LinUCB against the oracle and the planning optimum](figures/director-yardsticks.png)
+
+*LinUCB against the oracle and the best possible plan, under both tastes.*
 
 ### 2. No AI judge shared one person's taste
 
@@ -79,6 +100,12 @@ learned an AI judge's taste, not the audience's.
 
 ### 3. Training helped by the AI's measure, not by people's
 
+Before training, the author ranked three candidate writers blind. Claude Haiku led but not clearly, so the small local model was chosen: only it can be trained.
+
+![Blind ranking of three candidate writers](figures/writer-pick-funniness.png)
+
+*The author's blind ranking of three writers on 30 prompts (1 = funniest).*
+
 - **The first trained writer (B) beat the untrained model** in 11 of 15 blind votes by the author (bar: 10). Its bits
   were longer, and longer bits won most votes, so part of the win may be length.
 - **Claude Opus ranked the two DPO writers first** among eight writers. SFT alone did not lift a writer by Claude's
@@ -86,6 +113,18 @@ learned an AI judge's taste, not the audience's.
 - **People saw the two best writers as a tie.** Seven people voted on 12 blind pairs. The newer writer won 32 of 68
   decided votes (47%), short of the 60% bar, so writer B stays the live default.
 - **DPO cost some safety.** The DPO writers passed the safety filter less often than the untrained model.
+
+![Blind votes, writer B against the base](figures/blind-votes.png)
+
+*Writer B beat the untrained base in 11 of 15 blind votes.*
+
+![DPO agreement with Haiku during training](figures/dpo-agreement.png)
+
+*How often each DPO writer ranked Haiku's preferred bit higher during training.*
+
+![Likelihood of preferred and rejected bits](figures/dpo-likelihood.png)
+
+*Both preferred and rejected bits became less likely during DPO, a known side effect.*
 
 ![Claude Opus's ranking of the eight writers](figures/writer-tournament.png)
 
@@ -96,7 +135,12 @@ learned an AI judge's taste, not the audience's.
 Writer B learned mostly from prompts without a topic, so in live shows it kept joking about its own battery and chips
 (17 of 36 bits). A writer trained with a topic on every bit did this in 2 of 40. Giving B an everyday topic at show
 time fixed most of it, so every live bit now gets a topic. Asking for lines that build on each other made bits more
-connected; training did not add to that.
+connected; training did not add to that. Training longer overfit: over four epochs the training loss fell while the
+held-out loss rose.
+
+![Training and held-out loss per epoch](figures/s2-loss-per-epoch.png)
+
+*Second training round: training loss falls while held-out loss rises, the sign of overfitting.*
 
 ### 5. The full loop runs live on a laptop
 
