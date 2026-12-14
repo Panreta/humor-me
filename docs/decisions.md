@@ -2,6 +2,8 @@
 
 What we decided and why, one line each. Click an ID for the full record (options, numbers, evidence).
 
+IDs D-145 to D-147 and experiments from Exp 53 on belong to the webcam (computer-vision) fork, [humor-me-vision](https://github.com/supriya-kotturu/humor-me-vision), which shares this numbering. This repo stays audio-only.
+
 | ID | Date | Decision |
 | --- | --- | --- |
 | [D-01](agent/decisions-detail.md#d-01) | Oct 20 | Audio only, no camera: faster, and the robot can't joke about how people look. |

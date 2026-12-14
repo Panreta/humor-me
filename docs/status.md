@@ -4,7 +4,7 @@ Last updated: 2026-12-13. **The course project is finished.** The demo ran on De
 report are due Dec 14. A short summary of the report is in [report.md](report.md).
 
 The full history of how we got here is in [decisions.md](decisions.md) (D-01 to D-148) and
-[metrics.md](metrics.md) (Exp 1 to 52). Learning the material from scratch: [study-guide.md](study-guide.md).
+[metrics.md](metrics.md) (Exp 1 to 52). IDs D-145 to D-147 and experiments from Exp 53 on belong to the webcam (computer-vision) fork, [humor-me-vision](https://github.com/supriya-kotturu/humor-me-vision), which shares this numbering. This repo stays audio-only. Learning the material from scratch: [study-guide.md](study-guide.md).
 
 ## Where we are
 
