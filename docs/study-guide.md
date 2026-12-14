@@ -2,8 +2,8 @@
 
 **What this is:** one dense page to get from "I built it" to "I can defend every choice in it".
 It condenses the repo's docs (decisions, metrics, dev-log, wiki) into a learning path and points
-to them for depth. **Snapshot: 2026-11-29**: sections 1 to 8 are written as of 2026-10-31 (through Exp 16 / D-31);
-sections 9 to 14 extend the story through Exp 43 / D-129. Source of truth for current state is
+to them for depth. **Snapshot: 2026-12-13**: sections 1 to 8 are written as of 2026-10-31 (through Exp 16 / D-31);
+sections 9 to 14 extend the story through Exp 43 / D-129, and section 15 covers Exp 44 to 52 (to D-143, Dec 12). Source of truth for current state is
 [status.md](status.md); if they disagree, status.md wins. Architecture: [design.md](design.md).
 
 ## How to use this page
@@ -32,7 +32,8 @@ Sections:
 11. [Training the writer: SFT, DPO, and the judges that failed](#11-training-the-writer-sft-dpo-and-the-judges-that-failed) (Exp 36 to 39, D-121 to D-126)
 12. [Generation decisions, Exp 19 to 43](#12-generation-decisions-exp-19-to-43)
 13. [Honest limits](#13-honest-limits)
-14. [Likely questions and answers](#14-likely-questions-and-answers) (for Dec 14, report Q&A, interviews)
+14. [FAQ](#14-faq)
+15. [The last round: Exp 44 to 52](#15-the-last-round-exp-44-to-52) (D-132 to D-143)
 
 ---
 
@@ -1098,7 +1099,7 @@ Say these before anyone asks. They are the difference between a defended project
 1. **The simulated room's taste is not human taste.** `audience.yaml` is hand-set. Exp 10: humans (Reddit upvotes) and the HumorGen judge agree only weakly (Spearman ρ +0.20 to +0.37), agree on neurotic up and wordsmith down, and **disagree on optimist**. Mode makes a small difference in upvotes (win rates 0.480 to 0.527). The sim proves the learning loop adapts, not that anything is funny.
 2. **Exp 13 holds under Reddit taste, but upvotes are not laughs.** LinUCB gets 96.2% of oracle under human taste (45.3 vs 47.1 laughs per show; 886 ± 80 laughs lost over 300 shows). But upvotes are noisy, labelled afterwards, about 8% of mode labels are wrong, venue and age offsets are still made up, and Exp 12 found nothing we measured predicts upvotes well (every feature correlation under 0.13). It shows the director choice does not depend on `base`, not how much learning helps in a real room.
 3. **Exp 22 is the only real-room check, and it is small.** One live show (40 jokes, rated 3); real per-bit reward noise 0.121 (95% CI 0.092 to 0.151, from 8 bits) vs the sim's 0.15. That checks the noise level, not taste, and not that the director adapts to a real room.
-4. **One test listener.** Ratings are the operator's, 1 to 4 across every setup in the Nov 26 ledger, with 1 to 4 ratings per setup, so no setup can be told from another (Exp 32). The trained-writer vote is your 15 pairs per writer. The Exp 24 funniness ranking is one rater over 30 prompts; your self-agreement is 60%, a friend agrees with you 43%.
+4. **One test listener.** Ratings are the operator's, 1 to 4 across every setup in the Nov 26 ledger, with 1 to 4 ratings per setup, so no setup can be told from another (Exp 32). The trained-writer vote is your 15 pairs per writer. The Exp 24 funniness ranking is one rater over 30 prompts; your self-agreement is 60%, a second person agrees with the author 43%.
 5. **The laugh detector is not built; audio capture is.** Keys are the reward (D-57). Raw room audio is recorded with consent (D-59, D-79) and aligns to the show clock (Exp 21: 30 of 30 beeps, constant +241 ms offset, spread 20 ms, drift -2 ms over 294 s; the absolute-offset bar was re-tuned after the result). The detector gate (D-60: at least 80% agreement and kappa at least 0.6 on shows it was not tuned on) has not been attempted.
 6. **B is DPO toward an AI judge's taste**, which agreed with you about half the time. B's win may be partly length (17 of 24 votes went to the longer bit) and B fails the safety filter more. B's loop is circular for Haiku, so only your votes count.
 7. **Within-show adaptation is unsolved.** The director reads rooms, not turns (Exp 5: 95% to 80% after a mid-set shift); show states A, B and C1 all failed (D-29, D-30, D-47 to D-50). The demo keeps LinUCB.
@@ -1107,9 +1108,9 @@ Say these before anyone asks. They are the difference between a defended project
 
 ---
 
-## 14. Likely questions and answers
+## 14. FAQ
 
-Short enough to say aloud (2 to 4 sentences each). Numbers are from metrics.md and decisions.md; the Exp or D-number is your backup.
+Common questions about the project, each answered in 2 to 4 sentences. Numbers come from [metrics.md](metrics.md) and [decisions.md](decisions.md); the Exp or D-number points to the evidence.
 
 **Q1. Why a bandit and not full RL?**
 Because the director gets one decision per bit and about 40 bits in a five-show career, and one choice barely changes the next state. A contextual bandit (LinUCB) reaches 97% of oracle in simulation and about 95% of the true best planner (Exp 4, Exp 16). We did try an MDP with fatigue planning (C1, linear Q-learning): all three runs failed pre-set criteria, including after a bug fix, because it reads a turn better but loses in steady shows (D-47 to D-50). The honest cost is that the bandit cannot value a callback or a room turning (Exp 5: 95% to 80% of oracle).
@@ -1118,19 +1119,19 @@ Because the director gets one decision per bit and about 40 bits in a five-show 
 We don't claim it says the robot is funny; it only says the algorithm adapts when the room has structure. We tested two tastes: LinUCB gets 48.0 laughs per show under the judge's taste (oracle 49.4) and 45.3 under Reddit-derived taste (oracle 47.1, 96.2%) (Exp 13). The one real check is Exp 22: real per-bit noise 0.121 (CI 0.092 to 0.151) against the sim's 0.15, from one show.
 
 **Q3. Why did DPO train on an AI judge's labels?**
-Because we tried to do better and failed: Claude Haiku matched your picks on 24 of 46 consistent pairs (52%, range 38% to 66%) and Opus on 25 of 53 (47%, range 33% to 62%), both under the bar (Exp 36, 37). SFT and DPO are the course's main deliverable, so you chose to train anyway and label it plainly: B is DPO toward an AI judge's taste (RLAIF), C toward your 120 pairs (D-123). The test that counts is your blind vote, not the judge's.
+Because we tried to do better and failed: Claude Haiku matched the author's picks on 24 of 46 consistent pairs (52%, range 38% to 66%) and Opus on 25 of 53 (47%, range 33% to 62%), both under the bar (Exp 36, 37). SFT and DPO are the course's main deliverable, so we chose to train anyway and label it plainly: B is DPO toward an AI judge's taste (RLAIF), C toward the author's 120 pairs (D-123). The test that counts is the author's blind vote, not the judge's.
 
 **Q4. Why SFT before DPO?**
 DPO measures change against a frozen reference, so the chosen and rejected bits must be things the reference can plausibly say; SFT first moves the model into that region and fixes format. SFT is also the safe checkpoint, since HumorGen found DPO about equal to SFT. B's SFT took 16 minutes (loss 0.96 to 0.51) and its DPO 32 minutes (mean loss 0.546 from 0.693). A side effect we measured: SFT narrowed the writing ("I was built to" opens 9 of 59 base bits, 20 of 60 of S's, 19 of 58 of B's, D-129).
 
 **Q5. Does the judge failing mean LLM judges are bad?**
-Not necessarily, and the ceiling explains why. You repeat your own pick on 12 of 20 re-ranked pairs (60%, range 39% to 78%), so p is about 72% to 82% and even a perfect copy of your taste would agree with one answer only that often. The judges at 52% and 47% sit below that, but the ranges overlap, so the data cannot separate "no shared taste" from "pairs too close to call". Haiku and Opus agree with each other 78% of the time, and a friend agrees with you 43%: a shared model taste, but one rater cannot prove it.
+Not necessarily, and the ceiling explains why. The author repeats their own pick on 12 of 20 re-ranked pairs (60%, range 39% to 78%), so p is about 72% to 82% and even a perfect copy of the author's taste would agree with one answer only that often. The judges at 52% and 47% sit below that, but the ranges overlap, so the data cannot separate "no shared taste" from "pairs too close to call". Haiku and Opus agree with each other 78% of the time, and a second person agrees with the author 43%: a shared model taste, but one rater cannot prove it.
 
 **Q6. Is writer B really funnier?**
-Your blind vote said B beat the base 11 won, 3 lost, 1 tie (bar 10 of 15; Exp 38), and Opus agrees in direction (37 of 48), but I would say "probably, with caveats". 15 pairs detect only big gains, and B's bits were longer in 12 of 15 pairs and the longer bit won 17 of 24 votes, so part of the win may be length. B also passes the safety filter less often (78% vs 87%). Exp 41 will split SFT from DPO.
+The author's blind vote said B beat the base 11 won, 3 lost, 1 tie (bar 10 of 15; Exp 38), and Opus agrees in direction (37 of 48), but I would say "probably, with caveats". 15 pairs detect only big gains, and B's bits were longer in 12 of 15 pairs and the longer bit won 17 of 24 votes, so part of the win may be length. B also passes the safety filter less often (78% vs 87%). Exp 41 will split SFT from DPO.
 
 **Q7. Why explore 20% of the time and what does it cost?**
-Exploring at ε = 0.2 makes every mode have a known logged probability, which is the only way logs from this deterministic director can evaluate another one later (D-58). It costs 0.16 to 0.48 laughs per show at 5 shows in five of six simulated rooms; the sixth, a stress room with doubled mode gaps, loses 1.00 and was dropped from the bar after the fact (D-67, D-68). That bar change is a decision you made after seeing data.
+Exploring at ε = 0.2 makes every mode have a known logged probability, which is the only way logs from this deterministic director can evaluate another one later (D-58). It costs 0.16 to 0.48 laughs per show at 5 shows in five of six simulated rooms; the sixth, a stress room with doubled mode gaps, loses 1.00 and was dropped from the bar after the fact (D-67, D-68). That bar change is a decision made after seeing data.
 
 **Q8. How would you evaluate a new director from logs without running it live?**
 Off-policy evaluation with inverse propensity scoring: reweight each logged bit by the new policy's probability of the logged mode divided by the logged probability, so rare exploratory picks stand in for what the old director would have shown more often. It is unbiased but high-variance (weights of about 30 for a 0.033 pick), and we estimated about 30 shows of logs before it is worth trying (D-58, D-61, Exp 18). We have not run it: only one live show had finished at the Nov 26 ledger, and sim shows have made-up reactions.
@@ -1145,16 +1146,52 @@ A bit takes 3.5 s at the median and 5.1 s at p95 against a 12 s budget (Exp 26).
 So one DPO example is exactly one request plus the 5 jokes the audience hears, and so the safety filter has candidates to drop (D-110). They run in parallel on the same prompt (`OLLAMA_NUM_PARALLEL=3`) and still fit: no bit lost a thread in 20 (Exp 26). The cost is three calls instead of one; the benefit is that a failed thread does not force the joke bank.
 
 **Q12. What did not work, and what did you learn from it?**
-Show states A, B and C1 for in-show adaptation (D-29, D-30, D-49, D-50), deciding at joke 3 (loses about 1.3 laughs per show, Exp 31), material (Exp 33, 34; hardware bar and funniness bar missed), both judges (Exp 36, 37), and the repeated-openers fix (Exp 43: 60% vs a 25% bar). Each had its bar fixed first, so each is a clean "no". The lesson is that measuring before cutting stops you shipping something that only looked good.
+Show states A, B and C1 for in-show adaptation (D-29, D-30, D-49, D-50), deciding at joke 3 (loses about 1.3 laughs per show, Exp 31), material (Exp 33, 34; hardware bar and funniness bar missed), both judges (Exp 36, 37), and the repeated-openers fix (Exp 43: 60% vs a 25% bar). Each had its bar fixed first, so each is a clean "no". The lesson is that measuring before cutting stops a project shipping something that only looked good.
 
 **Q13. The writer repeats its openers. Is that solved?**
 No. One live show opened 7 of 8 bits alike; our fix of telling the writer what it already used and picking the most different thread still left 60% of bits 2 to 8 repeating an opener (74% without, bar 25%; Exp 43). The writer ignores the instruction: "I was built..." opened 35 of 80 bits without the fix and 37 of 80 with it. Next step is to assign each bit an opening style (D-130); the fix is off by default.
 
 **Q14. What are the biggest threats to validity?**
-One listener and one rater: the vote is 15 pairs per writer, your rating is 1 to 4 across all setups, and your self-agreement is 60%. The sim's taste is hand-made, Reddit upvotes are not laughs (Exp 10, 13), and the only real-room check is one live show's noise level (Exp 22). Also: B is trained toward an AI judge, some adoption bars were moved or re-tried after data, and the laugh detector is not built, so the reward is an operator's key press.
+One listener and one rater: the vote is 15 pairs per writer, the author's rating is 1 to 4 across all setups, and the author's self-agreement is 60%. The sim's taste is hand-made, Reddit upvotes are not laughs (Exp 10, 13), and the only real-room check is one live show's noise level (Exp 22). Also: B is trained toward an AI judge, some adoption bars were moved or re-tried after data, and the laugh detector is not built, so the reward is an operator's key press.
 
 **Q15. What would you do with more time?**
 First, more listeners: a rater panel so a preference vote can be sized with a power estimate (about 194 pair votes to detect 60/40, 783 for 55/45). Second, 30 or more live shows with logged probabilities, then run inverse propensity scoring on them. Third, build the laugh detector from the recorded audio with the D-60 gate (at least 80% agreement, kappa at least 0.6), assigned openings (D-130) and callbacks (C2) after that.
+
+---
+
+## 15. The last round: Exp 44 to 52
+
+Section 11 ended with writer B beating the base. This round asked three things: can better data fix the writer's
+habits, does DPO help a better-trained base, and who picks the live default. It ends with one director check.
+
+| Exp | Question | Result | Decision |
+|---|---|---|---|
+| 44 | Can varied training data stop B's repeated openings ("I just" opened 46% of its data)? | Data gate passed: 869 rows, 208 kinds of opening, none above 5%. Writer S2 trained on it. But S2 still reused an earlier opening in 17 of 48 later bits, against the base's 14 of 48 | D-132: S2 trained; varied data did not cut repeats within a show |
+| 45 | Can an AI judge pick the funny training bits? | Neither Haiku nor Opus agreed with the author's yes/no on 80 bits (kappa -0.02) | D-133: no funny filter; S2 trains on connected bits only |
+| 46 | Can the connected-bit judge be trusted on qwen3? | It called all 20 of S2's threads connected; the author called 16 | Not trusted on qwen3; connection is reported as untrusted |
+| 47 | Do everyday topics keep B off its own hardware? | Hardware bits 47% to 5%; funnier in 10 of 20 pairs, worse in 3 (bar 10). S2 needed no fix (5%) | D-134: everyday topics on for B; on by default live since Dec 12 |
+| 48 | Does the prompt or SFT make lines connect? | Base 67% and 70% one bit under the two prompts, S2 60% under both. Neither effect shown; a large one ruled out | D-135: prompt work on connection stops |
+| 49 | Is S2e1 (S2 after one epoch) better than the other writers, by Claude Opus? | Opus prefers B and both DPO writers to S2e1, also at equal length; S2e1 ties the rest | D-139: human votes dropped; Opus and code metrics are reported only |
+| 50 | How do all 8 writers rank? | Two tiers: S2e1D2 and B tie at the top; the other six sit within 67 Elo. Length changes nothing | D-141: reported only; people pick the default |
+| 51 | Do people prefer S2e1D2 to B? | 7 people, 84 votes: S2e1D2 won 32 of 68 decided (47%, 95% interval 36% to 59%) against a 60% bar | D-142: B stays the live default |
+| 52 | Should the director update after each joke instead of each bit? | Per joke loses slightly more: 50.0 against 49.1 laughs lost at 5 shows, +20 at 30 shows | D-143: one update per bit stays |
+
+**DPO on S2e1 (D-137, no Exp number).** 3,229 Haiku-labelled pairs, 3 epochs. Held-out agreement with Haiku rose to
+77% at best, but in every epoch the preferred bits lost more likelihood than the gap gained, so the epoch rule stepped
+back to epoch 1 (S2e1D). Epoch 2 (S2e1D2) was kept as a check, and it is the one Opus ranked joint first. S2e1D reused
+an opening in 31 of 46 later bits and passed safety less often (132 of 180 against S2e1's 160 of 179): Haiku's
+preferred and rejected bits opened alike, so DPO got no signal about openings.
+
+**What to take from this round.**
+
+- **Data shapes the writer most.** Topics in the data (S2) or at show time (B with everyday topics) fixed the hardware
+  habit. Varied openings in the data did not fix repeats within a show.
+- **Claude's ranking and people's vote disagree.** Opus put two DPO writers clearly on top; people found them a tie.
+  Opus also agrees with Haiku, the DPO teacher, so its ranking partly measures how well a writer learned Claude's taste.
+- **Per-bit learning is right for this director.** Five updates from one bit count the same evidence five times.
+  A future camera's per-line scores should be averaged per bit first.
+
+Numbers: [metrics.md](metrics.md); decisions: [decisions.md](decisions.md).
 
 ---
 
@@ -1163,6 +1200,6 @@ First, more listeners: a rater panel so a preference vote can be sized with a po
 - Step B: per-show offset as a learned Bayesian random effect, or a hand-set forgetting rate swept?
 - Does step C get solved by planning on the known sim, or model-free (to transfer live)?
 - Prior-strength sweep before or after rJokes replaces `base`?
-- Exp 41 (S against A, B against S): which of SFT or DPO made B's win? Fill into section 11 when voted.
-- Does anyone besides you pick B over the base (more raters, a power estimate first)?
+- Which of SFT or DPO made B's win? Exp 41's votes were dropped (D-139), so it stays open; Opus ranks the SFT-only writers with the base (section 15).
+- Does anyone besides you pick B over the base? People compared B only with S2e1D2 (a tie, Exp 51), not with the base.
 - Run inverse propensity scoring on real logs once there are about 30 live shows (section 10).
