@@ -25,6 +25,12 @@ The robot is a self-aware, slightly anxious comedian with one personality. Befor
 premise), it picks one of six comedic **personas** from the HumorGen paper: Neurotic, Cynic, Observer, Wordsmith,
 Optimist or Absurdist. A show is 8 bits.
 
+![The units of a set: jokes make a bit, bits make a show](figures/units-of-a-set.png)
+
+*A bit is the unit of decision and of reward; a show of 8 bits is one episode.*
+
+![The anatomy of one bit](figures/anatomy-of-a-bit.png)
+
 - **The director** picks the persona. It is a contextual bandit (LinUCB) that sees the venue, energy and age group,
   and shares what it learns in one room with similar rooms.
 - **The writer** writes the bit. It is a small local model (Qwen3-4B), trained first with supervised fine-tuning (SFT)
@@ -34,7 +40,17 @@ Optimist or Absurdist. A show is 8 bits.
 - **A safety filter** checks every bit with word rules and then an LLM check. If the check fails or times out, the bit
   is blocked.
 
-The architecture is drawn in [design.md](design.md).
+![One decision of the director](figures/director-step.png)
+
+*One decision: the director reads the room, scores each persona with LinUCB, the writer performs the chosen persona, and the operator's rating of the bit updates that persona's model.*
+
+![The live system at a glance](figures/architecture-report.png)
+
+*The live system. A deeper architecture is in [design.md](design.md).*
+
+![The two loops](figures/pipeline-loops.png)
+
+*The two loops: the live loop updates the director after every bit; the offline loop turns preference pairs into a new writer.*
 
 ## Results
 
@@ -87,6 +103,10 @@ connected; training did not add to that.
 The live show runs end to end: operator screen, director, writer, safety filter, voice, rating keys and logs. The next
 bit is written while the current one plays, so there is no wait between bits. The safety filter caught all 71 held-out
 rule-breaking lines and rejected 2 of 60 clean ones.
+
+![One bit in the live show](figures/bit-sequence-v2.png)
+
+*One bit live: the writer drafts three versions, the safety filter passes the safe ones, and the operator's single rating of the whole bit is the director's reward.*
 
 ## What did not work
 
